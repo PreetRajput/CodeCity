@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight, GitBranch, Route, X } from 'lucide-react'
-import { Fragment, useState } from 'react'
-import { source, type Call, type CodeClass, type Endpoint, type Path } from './graph'
+import { ChevronLeft, ChevronRight, GitBranch, Pause, Play, Route, X } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { source, type Call, type CodeClass, type Endpoint, type Method, type Path } from './graph'
 import { Verb } from './Explorer'
 
 function Connector({ edge, onShow }: { edge: Call; onShow: () => void }) {
@@ -10,17 +10,27 @@ function Connector({ edge, onShow }: { edge: Call; onShow: () => void }) {
   </button>
 }
 
-export function RequestPath({ endpoint, paths, branch, truncated, onBranch, onSelect, clear }: {
+export function RequestPath({ endpoint, paths, branch, truncated, outside, cursor, playing, play, onBranch, onSelect, clear }: {
   endpoint?: Endpoint; paths: Path[]; branch: number; truncated: boolean
-  onBranch: (index: number) => void; onSelect: (item: CodeClass) => void; clear: () => void
+  outside: boolean; cursor?: number; playing: boolean; play: () => void
+  onBranch: (index: number) => void; onSelect: (item: CodeClass, method: Method) => void; clear: () => void
 }) {
   const [edge, setEdge] = useState<Call>()
+  const flow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    flow.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [cursor])
   const path = paths[branch]
   if (!endpoint || !path) return <div className="path none"><Route />Select an endpoint to trace its static calls.</div>
   return <section className="path" aria-label="Request path">
     <header>
       <h2><Route size={17} />Request path</h2>
       <div className="route-name"><Verb verb={endpoint.verb} />{endpoint.route}</div>
+      {path.steps.length > 1 && <button className="play" onClick={play}>
+        {playing ? <Pause size={13} /> : <Play size={13} />}
+        {playing ? 'Pause' : cursor === undefined ? 'Play journey' : cursor === path.steps.length - 1 ? 'Replay' : 'Resume'}
+      </button>}
+      {outside && <span>Filtered path</span>}
       {paths.length > 1 && <div className="branch">
         <button className="icon" aria-label="Previous branch" onClick={() => onBranch((branch + paths.length - 1) % paths.length)}>
           <ChevronLeft /></button><GitBranch size={14} />{branch + 1} / {paths.length}
@@ -31,10 +41,11 @@ export function RequestPath({ endpoint, paths, branch, truncated, onBranch, onSe
       <div className="legend"><span className="verified">Verified</span><span className="inferred">Inferred</span></div>
       <button className="icon" aria-label="Clear request path" title="Clear request path" onClick={clear}><X /></button>
     </header>
-    <div className="flow" data-testid="request-path">
+    <div ref={flow} className="flow" data-testid="request-path">
       {path.steps.map(({ owner, method, incoming }, index) => <Fragment key={index}>
         {incoming && <Connector edge={incoming} onShow={() => setEdge(edge === incoming ? undefined : incoming)} />}
-        <button className="step" onClick={() => onSelect(owner)} title={method.signature + ' · ' + source(method.location)}>
+        <button className="step" aria-current={cursor === index ? 'step' : undefined}
+          onClick={() => onSelect(owner, method)} title={method.signature + ' · ' + source(method.location)}>
           <b>{index + 1}</b><span>{owner.name}<code>{method.name}()</code></span>
         </button>
       </Fragment>)}

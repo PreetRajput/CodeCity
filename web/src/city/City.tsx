@@ -1,7 +1,7 @@
 import { Component, useRef, useState, type ReactNode } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Box, Database, Focus, Layers3, Minus, Mouse, Plus, RotateCw, Route, Workflow } from 'lucide-react'
-import type { CodeClass, Path } from '../graph'
+import type { CodeClass, Neighbors, Path } from '../graph'
 import { Scene, roof, type ViewAction } from './Scene'
 import type { District, Layout, Point } from './layout'
 
@@ -19,6 +19,9 @@ interface Props {
   layout: Layout
   path?: Path
   selected?: CodeClass
+  neighbors?: Neighbors
+  paused: boolean
+  cursor?: number
   onSelect: (item: CodeClass) => void
 }
 
@@ -32,30 +35,37 @@ class CanvasBoundary extends Component<{ children: ReactNode }> {
 }
 
 export function City(props: Props) {
-  const { layout, path, selected } = props
+  const { layout, path, selected, neighbors, cursor } = props
   const [hovered, setHover] = useState<CodeClass>()
   const [showLabels, setLabels] = useState(true)
   const control = useRef<((action: ViewAction) => void) | null>(null)
   const labels = useRef<HTMLDivElement>(null)
-  const highlighted = hovered ?? selected
+  const step = cursor === undefined ? undefined : path?.steps[cursor]
+  const highlighted = hovered && layout.buildings.has(hovered.id) ? hovered : selected ?? step?.owner
   const pins = new Map<string, number[]>()
-  path?.steps.forEach(({ owner }, i) => pins.set(owner.id, [...pins.get(owner.id) ?? [], i + 1]))
+  path?.steps.forEach(({ owner }, i) => {
+    if (cursor === undefined || i <= cursor) pins.set(owner.id, [...pins.get(owner.id) ?? [], i + 1])
+  })
+  const dense = layout.districts.length > 6
+  const districts = dense ? [...layout.districts].sort((a, b) => b.buildings.length - a.buildings.length).slice(0, 5)
+    : layout.districts
   const tool = (action: ViewAction, title: string, Icon: typeof Focus) =>
     <button className="icon" aria-label={title} title={title} onClick={() => control.current?.(action)}><Icon /></button>
 
   return <section className="city" data-testid="city" aria-label="Interactive 3D city">
     <CanvasBoundary>
-      <Canvas orthographic camera={{ near: 0.1, far: 500 }} flat dpr={[1, 1.75]} frameloop="demand"
+      <Canvas orthographic camera={{ near: 0.1, far: 2500 }} flat dpr={[1, 1.75]} frameloop="demand"
         gl={{ antialias: true, alpha: true }} style={{ cursor: hovered ? 'pointer' : 'grab' }}
         onPointerLeave={() => setHover(undefined)}>
         <Scene {...props} labels={labels} control={control} hovered={hovered} onHover={setHover} />
       </Canvas>
     </CanvasBoundary>
     <div className="map-labels" ref={labels} aria-hidden="true">
-      {showLabels && layout.districts.map(d => {
+      {showLabels && districts.map(d => {
         const Icon = icons[d.label] ?? Box
-        return <span className="district" key={d.name} data-point={districtAnchor(d).join(',')} style={{ color: d.color }}>
-          <Icon size={15} />{d.label}</span>
+        const anchor = dense ? [d.center[0], 5, d.center[2]] : districtAnchor(d)
+        return <span className="district" key={d.name} data-point={anchor.join(',')} style={{ color: d.color }}>
+          <Icon size={15} />{dense ? d.label.split('.').at(-1) : d.label}</span>
       })}
       {[...pins].map(([id, numbers]) => {
         const b = layout.buildings.get(id)!
@@ -63,9 +73,14 @@ export function City(props: Props) {
           data-point={roof(b).join(',')}>{numbers.join('·')}</span>
       })}
       {highlighted && <span className="hover-label" data-point={roof(layout.buildings.get(highlighted.id)!).join(',')}>
-        {highlighted.name}
+        {highlighted.name}{step?.owner === highlighted && '.' + step.method.name + '()'}
       </span>}
     </div>
+    {neighbors && <div className="dependency-key floating">
+      <span className="outgoing">Outgoing</span><span className="incoming">Incoming</span>
+      <span>Dashed · inferred</span>
+      {neighbors.incoming.length + neighbors.outgoing.length > 24 && <span>Up to 24 shown</span>}
+    </div>}
     <button className="label-toggle floating" title="Toggle district names" aria-pressed={showLabels}
       onClick={() => setLabels(!showLabels)}><Layers3 size={16} />Districts<span className="switch" /></button>
     <div className="map-controls floating">

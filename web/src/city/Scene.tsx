@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'rea
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import type { CodeClass, Path } from '../graph'
+import type { CodeClass, Neighbors, Path } from '../graph'
 import { buildCity } from './architecture'
 import type { Building, Layout, Point } from './layout'
 
@@ -11,6 +11,9 @@ export interface SceneProps {
   layout: Layout
   path?: Path
   selected?: CodeClass
+  neighbors?: Neighbors
+  paused: boolean
+  cursor?: number
   hovered?: CodeClass
   onHover: (item?: CodeClass) => void
   onSelect: (item: CodeClass) => void
@@ -23,13 +26,15 @@ function CameraRig({ layout, labels, control }: SceneProps) {
   const controls = useMemo(() => new OrbitControls(camera, gl.domElement), [camera, gl])
   const motion = useRef<{ target: THREE.Vector3; position: THREE.Vector3; zoom: number } | null>(null)
   const lastFit = useRef(0)
+  const lastLayout = useRef<Layout>(undefined)
   // Project newly toggled HTML labels even when there's no animated path.
   useLayoutEffect(() => { invalidate() })
   useLayoutEffect(() => {
     const fit = Math.min(size.width * 0.92 / layout.span, size.height * 0.92 / (layout.span * 0.49 + 6.8))
     const center = new THREE.Vector3(0, 2.15, 0)
-    const start = new THREE.Vector3(28, 24, 28).add(center)
-    if (lastFit.current === 0) {
+    const start = new THREE.Vector3(28, 24, 28).multiplyScalar(Math.max(1, layout.span / 28)).add(center)
+    if (lastLayout.current !== layout) {
+      lastLayout.current = layout
       controls.target.copy(center)
       camera.position.copy(start)
       camera.zoom = fit
@@ -39,7 +44,7 @@ function CameraRig({ layout, labels, control }: SceneProps) {
     controls.dampingFactor = 0.12
     controls.zoomSpeed = 0.9
     controls.minZoom = fit * 0.52
-    controls.maxZoom = fit * 3.8
+    controls.maxZoom = Math.max(fit * 3.8, 55)
     controls.minPolarAngle = 0.2
     controls.maxPolarAngle = 1.36
     controls.panSpeed = 0.86
@@ -102,7 +107,7 @@ function CameraRig({ layout, labels, control }: SceneProps) {
 
 function Grid() {
   return <mesh position={[0, -0.84, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-    <planeGeometry args={[400, 400]} />
+    <planeGeometry args={[1200, 1200]} />
     <shaderMaterial transparent depthWrite={false}
       vertexShader={`
         varying vec2 coord;
@@ -126,8 +131,10 @@ function Grid() {
 const roof = (b: Building): Point => [b.center[0], b.height + 0.92, b.center[2]]
 export { roof }
 
-function Arc({ from, to, inferred }: { from: Building; to: Building; inferred: boolean }) {
-  const color = inferred ? '#ffbd55' : '#61f5ff'
+function Arc({ from, to, inferred, tint, paused }: {
+  from: Building; to: Building; inferred: boolean; tint?: string; paused: boolean
+}) {
+  const color = tint ?? (inferred ? '#ffbd55' : '#61f5ff')
   const curve = useMemo(() => {
     const a = new THREE.Vector3(...roof(from)), c = new THREE.Vector3(...roof(to))
     const b = a.clone().lerp(c, 0.5)
@@ -136,7 +143,7 @@ function Arc({ from, to, inferred }: { from: Building; to: Building; inferred: b
   }, [from, to])
 
   const pulse = useRef<THREE.Mesh>(null)
-  const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animate = !paused && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   useFrame(({ clock, invalidate }) => {
     if (!animate || !pulse.current || document.hidden) return
     curve.getPointAt((clock.elapsedTime * 0.38) % 1, pulse.current.position)
@@ -144,7 +151,7 @@ function Arc({ from, to, inferred }: { from: Building; to: Building; inferred: b
   })
   const pieces = useMemo(() => {
     if (!inferred) return [curve]
-    const count = Math.max(4, Math.round(curve.getLength() / 0.57))
+    const count = Math.min(32, Math.max(4, Math.round(curve.getLength() / 0.57)))
     return Array.from({ length: count }, (_, i) =>
       new THREE.LineCurve3(curve.getPointAt(i / count), curve.getPointAt((i + 0.62) / count)))
   }, [curve, inferred])
@@ -164,48 +171,79 @@ function Arc({ from, to, inferred }: { from: Building; to: Building; inferred: b
   </>
 }
 
-function HitBox({ b, onHover, onSelect, active, selected }: {
-  b: Building; active: boolean; selected: boolean
-} & Pick<SceneProps, 'onHover' | 'onSelect'>) {
-  const [x, , z] = b.center
+// One invisible instanced mesh handles picking for all buildings.
+function Picking({ layout, onHover, onSelect }: SceneProps) {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const lots = useMemo(() => [...layout.buildings.values()], [layout])
+  useLayoutEffect(() => {
+    const mesh = ref.current!
+    const matrix = new THREE.Matrix4()
+    lots.forEach(({ center: [x, , z], width, height, variant }, i) => {
+      matrix.makeScale(width + 0.11, height + 0.24, width * (variant % 2 ? 0.85 : 1) + 0.11)
+      mesh.setMatrixAt(i, matrix.setPosition(x, height / 2 + 0.12, z))
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [lots])
+  return <instancedMesh ref={ref} args={[undefined, undefined, lots.length]}
+    onPointerMove={event => {
+      event.stopPropagation()
+      if (event.instanceId !== undefined) onHover(lots[event.instanceId].owner)
+    }}
+    onPointerLeave={() => onHover(undefined)}
+    onClick={event => {
+      event.stopPropagation()
+      if (event.delta < 5 && event.instanceId !== undefined) onSelect(lots[event.instanceId].owner)
+    }}>
+    <boxGeometry />
+    <meshBasicMaterial visible={false} />
+  </instancedMesh>
+}
+
+function Highlight({ b, selected }: { b: Building; selected: boolean }) {
   const w = b.width, d = w * (b.variant % 2 ? 0.85 : 1)
-  return <group position={[x, 0, z]}>
-    <mesh position={[0, b.height / 2 + 0.12, 0]}
-      onPointerOver={event => { event.stopPropagation(); onHover(b.owner) }}
-      onPointerOut={() => onHover(undefined)}
-      onClick={event => {
-        event.stopPropagation()
-        if (event.delta < 5) onSelect(b.owner)
-      }}>
+  return <group position={b.center}>
+    {selected && <mesh position={[0, b.height / 2 + 0.12, 0]}>
       <boxGeometry args={[w + 0.11, b.height + 0.24, d + 0.11]} />
-      <meshBasicMaterial color="#ffffff" transparent opacity={selected ? 0.19 : 0} depthWrite={false} />
+      <meshBasicMaterial color="#ffffff" transparent opacity={0.19} depthWrite={false} />
+    </mesh>}
+    <mesh position={[0, b.height + 0.14, 0]}>
+      <boxGeometry args={[w + 0.16, 0.04, d + 0.16]} />
+      <meshBasicMaterial color={selected ? 'white' : '#aeffff'} />
     </mesh>
-    {(selected || active) && <>
-      <mesh position={[0, b.height + 0.14, 0]}>
-        <boxGeometry args={[w + 0.16, 0.04, d + 0.16]} />
-        <meshBasicMaterial color={selected ? 'white' : '#aeffff'} />
-      </mesh>
-      <mesh position={[0, 0.09, 0]}>
-        <boxGeometry args={[w + 0.55, 0.05, d + 0.55]} />
-        <meshBasicMaterial color={selected ? 'white' : '#61f5ff'} />
-      </mesh>
-    </>}
+    <mesh position={[0, 0.09, 0]}>
+      <boxGeometry args={[w + 0.55, 0.05, d + 0.55]} />
+      <meshBasicMaterial color={selected ? 'white' : '#61f5ff'} />
+    </mesh>
   </group>
 }
 
 export function Scene(props: SceneProps) {
-  const { layout, path, hovered, selected } = props
+  const { layout, path, hovered, selected, cursor, neighbors } = props
   const geometry = useMemo(() => buildCity(layout), [layout])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const route = path?.steps.map(s => layout.buildings.get(s.owner.id)!) ?? []
+  const building = (owner: CodeClass) => layout.buildings.get(owner.id)
+  const route = path?.steps.slice(0, cursor === undefined ? undefined : cursor + 1)
+    .map(s => building(s.owner)!) ?? []
+  const focus = selected && building(selected)
+  const links = neighbors && focus ? (['outgoing', 'incoming'] as const).flatMap(direction =>
+    neighbors[direction].filter(link => building(link.owner)).slice(0, 12).map(link => {
+      const other = building(link.owner)!
+      const outgoing = direction === 'outgoing'
+      return { from: outgoing ? focus : other, to: outgoing ? other : focus,
+        tint: outgoing ? '#60ecff' : '#cc98ff', inferred: link.confidence === 'inferred' }
+    })) : []
+  const highlights = new Set([...route, focus, hovered && building(hovered), ...links.flatMap(l => [l.from, l.to])])
   return <>
     <CameraRig {...props} />
     <Grid />
     <mesh geometry={geometry}><meshBasicMaterial vertexColors /></mesh>
-    {[...layout.buildings.values()].map(b =>
-      <HitBox key={b.owner.id} b={b} active={route.includes(b)} selected={hovered === b.owner || selected === b.owner}
-        onHover={props.onHover} onSelect={props.onSelect} />)}
+    {!!layout.buildings.size && <Picking {...props} />}
+    {[...highlights].map(b => b && <Highlight key={b.owner.id} b={b}
+      selected={hovered === b.owner || selected === b.owner || (cursor !== undefined && b === route[cursor])} />)}
+    {links.map(link => <Arc key={link.from.owner.id + '>' + link.to.owner.id} {...link} paused={props.paused} />)}
     {route.map((b, i) => i > 0 && b !== route[i - 1] &&
-      <Arc key={i} from={route[i - 1]} to={b} inferred={path!.steps[i].incoming!.confidence === 'inferred'} />)}
+      <Arc key={i} from={route[i - 1]} to={b} paused={props.paused}
+        inferred={path!.steps[i].incoming!.confidence === 'inferred'} />)}
   </>
 }
