@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CodeCity.Analyzer/CodeCity.Analyzer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CodeCity.Analyzer.Tests/CodeCity.Analyzer.Tests.csproj" />
+  </Folder>
+</Solution>

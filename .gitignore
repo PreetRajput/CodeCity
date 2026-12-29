@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/TestResults/
+node_modules/
+dist/
+*.tsbuildinfo
+.vs/
+.idea/
+.env*
+*.user
+*.log
+web/public/analysis.json
+web/test-results/
+web/playwright-report/
+.local/
