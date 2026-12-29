@@ -1,0 +1,211 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { CodeClass, Path } from '../graph'
+import { buildCity } from './architecture'
+import type { Building, Layout, Point } from './layout'
+
+export type ViewAction = 'reset' | 'in' | 'out' | 'rotate'
+export interface SceneProps {
+  layout: Layout
+  path?: Path
+  selected?: CodeClass
+  hovered?: CodeClass
+  onHover: (item?: CodeClass) => void
+  onSelect: (item: CodeClass) => void
+  labels: RefObject<HTMLDivElement | null>
+  control: RefObject<((action: ViewAction) => void) | null>
+}
+
+function CameraRig({ layout, labels, control }: SceneProps) {
+  const { camera, gl, size, invalidate } = useThree()
+  const controls = useMemo(() => new OrbitControls(camera, gl.domElement), [camera, gl])
+  const motion = useRef<{ target: THREE.Vector3; position: THREE.Vector3; zoom: number } | null>(null)
+  const lastFit = useRef(0)
+  // Project newly toggled HTML labels even when there's no animated path.
+  useLayoutEffect(() => { invalidate() })
+  useLayoutEffect(() => {
+    const fit = Math.min(size.width * 0.92 / layout.span, size.height * 0.92 / (layout.span * 0.49 + 6.8))
+    const center = new THREE.Vector3(0, 2.15, 0)
+    const start = new THREE.Vector3(28, 24, 28).add(center)
+    if (lastFit.current === 0) {
+      controls.target.copy(center)
+      camera.position.copy(start)
+      camera.zoom = fit
+    } else camera.zoom *= fit / lastFit.current
+    lastFit.current = fit
+    controls.enableDamping = true
+    controls.dampingFactor = 0.12
+    controls.zoomSpeed = 0.9
+    controls.minZoom = fit * 0.52
+    controls.maxZoom = fit * 3.8
+    controls.minPolarAngle = 0.2
+    controls.maxPolarAngle = 1.36
+    controls.panSpeed = 0.86
+    controls.update()
+    camera.updateProjectionMatrix()
+    const stop = () => { motion.current = null }
+    controls.addEventListener('start', stop)
+    const redraw = () => invalidate()
+    controls.addEventListener('change', redraw)
+    control.current = action => {
+      const reset = action === 'reset'
+      const target = reset ? center : controls.target.clone()
+      const position = reset ? start : camera.position.clone()
+      if (action === 'rotate') {
+        position.sub(target).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4).add(target)
+      }
+      const scale = action === 'in' ? 1.3 : action === 'out' ? 1 / 1.3 : 1
+      const zoom = reset ? fit : THREE.MathUtils.clamp((motion.current?.zoom ?? camera.zoom) * scale,
+        controls.minZoom, controls.maxZoom)
+      motion.current = { target, position, zoom }
+      invalidate()
+    }
+    invalidate()
+    return () => {
+      stop()
+      controls.removeEventListener('start', stop)
+      controls.removeEventListener('change', redraw)
+    }
+  }, [layout, size, controls, camera, control, invalidate])
+  useEffect(() => () => controls.dispose(), [controls])
+
+  const point = useMemo(() => new THREE.Vector3(), [])
+  useFrame((_, dt) => {
+    const move = motion.current
+    if (move) {
+      const t = 1 - Math.exp(-Math.min(dt, 0.05) * 13)
+      camera.position.lerp(move.position, t)
+      controls.target.lerp(move.target, t)
+      camera.zoom = THREE.MathUtils.lerp(camera.zoom, move.zoom, t)
+      if (camera.position.distanceTo(move.position) + Math.abs(camera.zoom - move.zoom) < 0.025) {
+        camera.position.copy(move.position)
+        controls.target.copy(move.target)
+        camera.zoom = move.zoom
+        motion.current = null
+      }
+      camera.updateProjectionMatrix()
+      invalidate()
+    }
+    controls.update()
+    camera.updateMatrixWorld()
+    labels.current?.querySelectorAll<HTMLElement>('[data-point]').forEach(el => {
+      point.fromArray(el.dataset.point!.split(',').map(Number)).project(camera)
+      const x = (point.x + 1) * size.width / 2, y = (1 - point.y) * size.height / 2
+      el.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%, -50%)`
+      el.style.visibility = 'visible'
+    })
+  })
+  return null
+}
+
+function Grid() {
+  return <mesh position={[0, -0.84, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+    <planeGeometry args={[400, 400]} />
+    <shaderMaterial transparent depthWrite={false}
+      vertexShader={`
+        varying vec2 coord;
+        void main() {
+          coord = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`}
+      fragmentShader={`
+        varying vec2 coord;
+        void main() {
+          vec2 p = coord / 1.45;
+          vec2 grid = abs(fract(p - .5) - .5) / fwidth(p);
+          float line = 1. - min(min(grid.x, grid.y), 1.);
+          float dotAlpha = 1. - smoothstep(.1, 1.55, length(grid));
+          float fade = 1. - smoothstep(8., 36., length(coord));
+          gl_FragColor = vec4(.26, .51, .76, (.13 * line + .24 * dotAlpha) * fade);
+        }`} />
+  </mesh>
+}
+
+const roof = (b: Building): Point => [b.center[0], b.height + 0.92, b.center[2]]
+export { roof }
+
+function Arc({ from, to, inferred }: { from: Building; to: Building; inferred: boolean }) {
+  const color = inferred ? '#ffbd55' : '#61f5ff'
+  const curve = useMemo(() => {
+    const a = new THREE.Vector3(...roof(from)), c = new THREE.Vector3(...roof(to))
+    const b = a.clone().lerp(c, 0.5)
+    b.y = Math.max(a.y, c.y) + Math.max(2.5, a.distanceTo(c) * 0.42)
+    return new THREE.QuadraticBezierCurve3(a, b, c)
+  }, [from, to])
+
+  const pulse = useRef<THREE.Mesh>(null)
+  const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  useFrame(({ clock, invalidate }) => {
+    if (!animate || !pulse.current || document.hidden) return
+    curve.getPointAt((clock.elapsedTime * 0.38) % 1, pulse.current.position)
+    invalidate()
+  })
+  const pieces = useMemo(() => {
+    if (!inferred) return [curve]
+    const count = Math.max(4, Math.round(curve.getLength() / 0.57))
+    return Array.from({ length: count }, (_, i) =>
+      new THREE.LineCurve3(curve.getPointAt(i / count), curve.getPointAt((i + 0.62) / count)))
+  }, [curve, inferred])
+  return <>
+    {pieces.map((segment, i) => <mesh key={i} renderOrder={5}>
+      <tubeGeometry args={[segment, inferred ? 1 : 48, 0.054, 6, false]} />
+      <meshBasicMaterial color={color} depthTest={false} transparent />
+    </mesh>)}
+    <mesh renderOrder={4}>
+      <tubeGeometry args={[curve, 48, 0.135, 6, false]} />
+      <meshBasicMaterial color={color} transparent opacity={0.14} blending={THREE.AdditiveBlending} depthTest={false} />
+    </mesh>
+    {animate && <mesh ref={pulse} renderOrder={6}>
+      <sphereGeometry args={[0.096, 10, 8]} />
+      <meshBasicMaterial color="#ffffff" depthTest={false} transparent />
+    </mesh>}
+  </>
+}
+
+function HitBox({ b, onHover, onSelect, active, selected }: {
+  b: Building; active: boolean; selected: boolean
+} & Pick<SceneProps, 'onHover' | 'onSelect'>) {
+  const [x, , z] = b.center
+  const w = b.width, d = w * (b.variant % 2 ? 0.85 : 1)
+  return <group position={[x, 0, z]}>
+    <mesh position={[0, b.height / 2 + 0.12, 0]}
+      onPointerOver={event => { event.stopPropagation(); onHover(b.owner) }}
+      onPointerOut={() => onHover(undefined)}
+      onClick={event => {
+        event.stopPropagation()
+        if (event.delta < 5) onSelect(b.owner)
+      }}>
+      <boxGeometry args={[w + 0.11, b.height + 0.24, d + 0.11]} />
+      <meshBasicMaterial color="#ffffff" transparent opacity={selected ? 0.19 : 0} depthWrite={false} />
+    </mesh>
+    {(selected || active) && <>
+      <mesh position={[0, b.height + 0.14, 0]}>
+        <boxGeometry args={[w + 0.16, 0.04, d + 0.16]} />
+        <meshBasicMaterial color={selected ? 'white' : '#aeffff'} />
+      </mesh>
+      <mesh position={[0, 0.09, 0]}>
+        <boxGeometry args={[w + 0.55, 0.05, d + 0.55]} />
+        <meshBasicMaterial color={selected ? 'white' : '#61f5ff'} />
+      </mesh>
+    </>}
+  </group>
+}
+
+export function Scene(props: SceneProps) {
+  const { layout, path, hovered, selected } = props
+  const geometry = useMemo(() => buildCity(layout), [layout])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const route = path?.steps.map(s => layout.buildings.get(s.owner.id)!) ?? []
+  return <>
+    <CameraRig {...props} />
+    <Grid />
+    <mesh geometry={geometry}><meshBasicMaterial vertexColors /></mesh>
+    {[...layout.buildings.values()].map(b =>
+      <HitBox key={b.owner.id} b={b} active={route.includes(b)} selected={hovered === b.owner || selected === b.owner}
+        onHover={props.onHover} onSelect={props.onSelect} />)}
+    {route.map((b, i) => i > 0 && b !== route[i - 1] &&
+      <Arc key={i} from={route[i - 1]} to={b} inferred={path!.steps[i].incoming!.confidence === 'inferred'} />)}
+  </>
+}

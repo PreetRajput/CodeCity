@@ -1,0 +1,93 @@
+.viewport .path {
+  flex-shrink: 0; background: #101725; border-top: 1px solid #2a364c; padding: 17px 25px 18px;
+  position: relative; z-index: 2; color: #eef5ff;
+}
+.path.none { display: flex; justify-content: center; align-items: center; gap: 10px; color: var(--muted) }
+.path header { gap: 17px; font-size: 12px; color: var(--muted); margin-bottom: 9px }
+.path h2 { color: #f0f6ff; font-size: 14px; letter-spacing: -.18px; font-weight: 600 }
+.path h2 svg { color: #76e8ff }
+.route-name { font: 12px var(--mono); color: #cfddf2; border-left: 1px solid #34425a; padding-left: 16px }
+.path .icon { width: 25px; height: 25px }
+.path .icon svg { width: 16px; height: 16px }
+.branch { gap: 5px; background: #1e293b; color: #c7d5e9; border-radius: 6px; white-space: nowrap }
+.legend { margin-left: auto; gap: 20px; font-size: 12px }
+.legend span { color: #b7c4db; gap: 8px }
+.legend span::before { content: ''; width: 24px; border-bottom: 2px solid var(--edge) }
+.verified { --edge: #61f5ff; color: var(--edge) }
+.inferred { --edge: #ffbd55; color: var(--edge) }
+.legend .inferred::before, .connector.inferred span { border-bottom-style: dashed }
+.flow { overflow: auto; min-height: 63px; gap: 4px }
+.step { padding: 9px 6px; border-radius: 7px; flex-shrink: 0; text-align: left; font-size: 13px;
+  font-weight: 570; white-space: nowrap; letter-spacing: -.16px }
+.step span { display: grid; gap: 4px }
+.step code { color: #a5b8d2; font-size: 12px; font-weight: 440; letter-spacing: 0 }
+.flow .connector { min-width: 36px; flex: 1; height: 34px; gap: 0; color: var(--edge); justify-content: center }
+.connector span { width: calc(100% - 10px); border-bottom: 2px solid var(--edge) }
+.connector svg { margin-left: -10px; stroke-width: 2.6 }
+.connector:hover { filter: drop-shadow(0 0 5px var(--edge)) }
+.evidence { position: absolute; right: 25px; bottom: calc(100% + 10px); max-width: min(380px, 85%);
+  padding: 16px; overflow-wrap: anywhere; line-height: 1.55; font-size: 13px }
+.evidence strong, .inspector-body .inferred, .inspector-body .verified { text-transform: capitalize }
+.evidence p { margin: 6px 0 }
+.evidence code { font-size: 12px; color: var(--muted) }
+.evidence button, .inspector-title button, dialog .icon { float: right }
+
+.viewport .inspector { position: absolute; inset: 19px 19px 158px auto; width: min(360px, 93%);
+  z-index: 4; max-height: fit-content; display: flex; flex-direction: column; overflow: hidden;
+  background: #111a2bf9; box-shadow: 0 20px 65px #03081387 }
+.inspector-title { padding: 18px; border-bottom: 1px solid var(--line) }
+.inspector-title span, .inspector-title code { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted) }
+.inspector-title span { color: var(--cyan) }
+.inspector-title code { overflow-wrap: anywhere }
+.inspector-title h2 { margin: 9px 0; font-size: 19px; font-weight: 630; overflow-wrap: anywhere }
+.inspector-body { overflow: auto; padding: 0 18px 18px; font-size: 13px }
+.inspector-body h3, dialog h3 { margin: 17px 0 10px; font-weight: 580; font-size: 14px }
+.inspector-body h3 small { display: inline-block; margin-left: 4px }
+.inspector-body p { color: var(--muted) }
+.method { padding: 11px; border-radius: 7px; background: #0b1320; margin-bottom: 7px; overflow-wrap: anywhere; line-height: 1.55 }
+.method code { color: #d1dff3; font-size: 12px }
+.method small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px }
+.method details { font-size: 12px; color: var(--muted); margin-top: 6px }
+.method summary { color: #8abfff; cursor: pointer }
+.method summary strong { font-size: 11px; font-weight: 560 }
+.method details[open] summary { margin-bottom: 6px }
+.dependency { padding: 9px 4px; width: 100%; border-radius: 6px }
+.dependency span { font-size: 11px; margin-left: auto }
+dialog { padding: 26px; background: #101928; border: 1px solid #384862; border-radius: 14px; color: #eff6ff;
+  width: min(92%, 520px); line-height: 1.6; font-size: 13px; max-height: 85dvh }
+dialog::backdrop { background: #040816b8; backdrop-filter: blur(4px) }
+dialog p { margin: 10px 0; color: #b0c0d9; overflow-wrap: anywhere }
+@media (min-width: 1101px) {
+  .viewport:has(.inspector) { display: grid; grid-template-columns: minmax(0, 1fr) 344px; grid-template-rows: 1fr auto }
+  .viewport .inspector { position: static; width: auto; max-height: none; min-height: 0; border-radius: 0; border: 0;
+    border-left: 1px solid var(--line); box-shadow: none; background: var(--panel) }
+  .viewport .path { grid-column: 1 / -1 }
+}
+@media (max-width: 1260px) {
+  .viewport .path { padding-inline: 16px }
+  .step { font-size: 12px; gap: 6px; padding-inline: 3px }
+  .step code { font-size: 11px }
+  .path header { gap: 10px }
+  .legend { gap: 12px }
+}
+@media (max-width: 1100px) {
+  .path header { flex-wrap: wrap }
+  .path .legend { font-size: 11px }
+  .flow .connector { min-width: 26px }
+  .path header > .icon { margin-left: auto }
+  .step { flex-direction: column; text-align: center; align-items: center }
+}
+@media (max-height: 795px) {
+  .viewport .path { padding-block: 11px }
+  .path header { margin-bottom: 3px }
+}
+@media (max-width: 690px) {
+  .path .legend { order: 1; width: 100%; margin: 0 0 0 3px }
+  .route-name { font-size: 11px; padding-left: 0; border: 0 }
+  .path h2 { font-size: 13px }
+  .path h2 svg { display: none }
+  .viewport .inspector { bottom: 10px; right: 3.5% }
+  .flow { padding-bottom: 4px }
+  .step { flex-direction: row; align-items: center; text-align: left }
+  .viewport .path { padding: 11px 13px }
+}

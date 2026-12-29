@@ -72,6 +72,9 @@ public sealed class StoreApiTests
     public void CreateOrderPreservesAllThreePossibleBranches()
     {
         var create = MethodId("OrderService", "Create");
+        var endpoint = Assert.Single(Store.Endpoints, e => e.Verb == "POST" && e.Route == "/api/orders");
+        AssertHop(endpoint.MethodId, create, "verified", "Create(");
+        AssertHop(MethodId("OrderRepository", "Insert"), MethodId("StoreDatabase", "Query"), "verified", "Query");
         var branches = Store.Calls.Where(c => c.From == create).Select(c => (c.To, c.Confidence));
         var expected = new[]
         {
@@ -80,6 +83,26 @@ public sealed class StoreApiTests
             (MethodId("OrderRepository", "Insert"), "inferred")
         };
         Assert.Equal(expected.Order(), branches.Order());
+    }
+
+    [Theory]
+    [InlineData("GET /api/customers/{id}", "Customer", "GetById", "FindById", "verified")]
+    [InlineData("GET /api/products", "Product", "Search", "Search", "verified")]
+    [InlineData("GET /api/products/{id}", "Product", "GetById", "FindById", "verified")]
+    [InlineData("GET /api/inventory/{productId}", "Inventory", "GetByProduct", "FindByProduct", "verified")]
+    [InlineData("GET /api/inventory/low-stock", "Inventory", "LowStock", "ListBelow", "verified")]
+    [InlineData("PUT /api/inventory/{productId}", "Inventory", "SetQuantity", "UpdateQuantity", "verified")]
+    [InlineData("GET /api/orders", "Order", "ListForCustomer", "ListForCustomer", "inferred")]
+    [InlineData("DELETE /api/orders/{id}", "Order", "Delete", "Delete", "inferred")]
+    public void FollowsEachRemainingActionThroughItsOwnServiceAndRepository(
+        string request, string entity, string serviceMethod, string repositoryMethod, string confidence)
+    {
+        var endpoint = Assert.Single(Store.Endpoints, e => $"{e.Verb} {e.Route}" == request);
+        var service = MethodId(entity + "Service", serviceMethod);
+        var repository = MethodId(entity + "Repository", repositoryMethod);
+        AssertHop(endpoint.MethodId, service, "verified", serviceMethod + "(");
+        AssertHop(service, repository, confidence, repositoryMethod + "(");
+        AssertHop(repository, MethodId("StoreDatabase", "Query"), "verified", "Query");
     }
 
     private static string MethodId(string type, string name) =>
