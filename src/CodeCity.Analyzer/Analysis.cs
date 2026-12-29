@@ -2,11 +2,13 @@ namespace CodeCity.Analyzer;
 
 public sealed record Analysis(
     string Project, IReadOnlyList<CodeClass> Classes, IReadOnlyList<Call> Calls,
-    IReadOnlyList<Endpoint> Endpoints, IReadOnlyList<string> Diagnostics);
+    IReadOnlyList<Endpoint> Endpoints, IReadOnlyList<string> Diagnostics,
+    IReadOnlyList<string> Projects, IReadOnlyDictionary<string, string> Sources,
+    Import.Repository? Repository);
 
 public sealed record CodeClass(
     string Id, string Name, string Namespace, string Kind, SourceLocation Location,
-    IReadOnlyList<CodeMethod> Methods, IReadOnlyList<string> Dependencies);
+    IReadOnlyList<CodeMethod> Methods, IReadOnlyList<string> Dependencies, string Project);
 
 public sealed record CodeMethod(string Id, string Name, string Signature, SourceLocation Location);
 

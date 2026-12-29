@@ -5,10 +5,10 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace CodeCity.Analyzer;
 
-internal sealed class CallResolver(List<string> diagnostics)
+internal sealed class CallResolver(List<string> diagnostics, SymbolIds ids)
 {
     private sealed record Registration(INamedTypeSymbol Implementation, string Evidence);
-    private readonly Dictionary<ITypeSymbol, Registration?> registrations = new(SymbolEqualityComparer.Default);
+    private readonly Dictionary<string, Registration?> registrations = new();
 
     public void IndexRegistrations(SemanticModel model, SyntaxNode root)
     {
@@ -18,26 +18,27 @@ internal sealed class CallResolver(List<string> diagnostics)
                 method.Name is not ("AddScoped" or "AddTransient" or "AddSingleton") ||
                 method.ContainingType.ToDisplayString() !=
                     "Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions" ||
-                method.TypeArguments is not [{ TypeKind: TypeKind.Interface } contract, ..])
+                method.TypeArguments is not [INamedTypeSymbol { TypeKind: TypeKind.Interface } contract, ..])
                 continue;
 
+            var key = ids.Type(contract);
             // Any competing registration or factory makes the concrete target ambiguous.
-            if (registrations.ContainsKey(contract) ||
+            if (registrations.ContainsKey(key) ||
                 method.TypeArguments is not [_, INamedTypeSymbol implementation] ||
                 (method.ReducedFrom ?? method).Parameters.Length != 1)
             {
-                registrations[contract] = null;
+                registrations[key] = null;
                 continue;
             }
 
             var at = SourceLocation.At(syntax.GetLocation());
-            registrations[contract] = new(implementation,
+            registrations[key] = new(implementation,
                 $"{method.Name}<{contract.Name}, {implementation.Name}> in {at.File}:{at.Line}");
         }
     }
 
-    public IEnumerable<(Call Edge, INamedTypeSymbol Target)> ReadCalls(string from, SemanticModel model,
-        SyntaxNode declaration, HashSet<INamedTypeSymbol> classes)
+    public IEnumerable<(Call Edge, string Target)> ReadCalls(string from, SemanticModel model,
+        SyntaxNode declaration, ICollection<string> classes)
     {
         // Calls in nested functions belong to a different body. Their mere declaration
         // does not establish an edge from the enclosing method.
@@ -54,11 +55,10 @@ internal sealed class CallResolver(List<string> diagnostics)
             var evidence = $"Roslyn bound the invocation to {target.ToDisplayString()}";
             if (inferred)
             {
-                if (target.ContainingType.Locations.All(l => !l.IsInSource))
+                if (!ids.IsProject(target.ContainingType))
                     continue;
-                if (invocation.Instance is not IParameterReferenceOperation
-                        { Parameter.ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } } ||
-                    !registrations.TryGetValue(target.ContainingType, out var registration) ||
+                if (!IsInjected(invocation.Instance, model.Compilation) ||
+                    !registrations.TryGetValue(ids.Type(target.ContainingType), out var registration) ||
                     registration?.Implementation.FindImplementationForInterfaceMember(target)
                         is not IMethodSymbol implementation)
                 {
@@ -71,13 +71,32 @@ internal sealed class CallResolver(List<string> diagnostics)
 
             target = (target.ReducedFrom ?? target).OriginalDefinition;
             target = target.PartialDefinitionPart ?? target;
-            if (!classes.Contains(target.ContainingType) || target.IsImplicitlyDeclared ||
+            var targetId = ids.Type(target.ContainingType);
+            if (!ids.IsProject(target) || !classes.Contains(targetId) || target.IsImplicitlyDeclared ||
                 target.MethodKind is not (MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation) ||
-                target.GetDocumentationCommentId() is not { } to)
+                ids.Method(target) is not { } to)
                 continue;
 
             yield return (new Call(from, to, inferred ? "inferred" : "verified", evidence, at),
-                target.ContainingType);
+                targetId);
         }
+    }
+
+    private static bool IsInjected(IOperation? receiver, Compilation compilation)
+    {
+        if (receiver is IParameterReferenceOperation
+            { Parameter.ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } }) return true;
+        if (receiver is not IFieldReferenceOperation { Field: { IsReadOnly: true, IsStatic: false } field } ||
+            field.ContainingType.InstanceConstructors.Length != 1) return false;
+        // Recognize the conventional single-constructor "_store = store" pattern only.
+        var constructor = field.ContainingType.InstanceConstructors.Single();
+        var declaration = constructor.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
+        if (declaration is not ConstructorDeclarationSyntax ctor) return false;
+        var model = compilation.GetSemanticModel(ctor.SyntaxTree);
+        var writes = ctor.DescendantNodes().OfType<AssignmentExpressionSyntax>()
+            .Where(a => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(a.Left).Symbol, field)).ToArray();
+        return writes is [var assignment] &&
+            model.GetSymbolInfo(assignment.Right).Symbol is IParameterSymbol parameter &&
+            SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol, constructor);
     }
 }
