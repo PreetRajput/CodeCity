@@ -1,5 +1,8 @@
 using System.Text.Json;
 using CodeCity.Analyzer;
+using CodeCity.Analyzer.Import;
+
+if (args is ["--import"]) return await ImportWorker.Run();
 
 if (args.Length != 2 || !Path.GetExtension(args[1]).Equals(".json", StringComparison.OrdinalIgnoreCase))
 {

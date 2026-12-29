@@ -29,24 +29,43 @@ const roles = ['Controllers', 'Services', 'Data', 'Models']
 
 // Place conventional layers in reading order around the diamond. Neither
 // district positions nor building geometry imply a dependency.
-export function layout(graph: Graph): Layout {
+export function layout(graph: Pick<Graph, 'classes'>): Layout {
   const groups = groupBy([...graph.classes.values()], c => c.namespace)
   const priority = (name: string) => (roles.indexOf(shortName(name)) + 5) % 5
   const names = [...groups.keys()].sort((a, b) => priority(a) - priority(b) || a.localeCompare(b))
   const columns = Math.max(1, Math.ceil(Math.sqrt(names.length)))
   const rows = Math.max(1, Math.ceil(names.length / columns))
-  const side = Math.max(2, ...[...groups.values()].map(g => Math.ceil(Math.sqrt(g.length))))
-  const width = 9 + (side - 3) * 2.5
-  const pitch = width + 0.85
+  const largest = Math.max(2, ...[...groups.values()].map(g => Math.ceil(Math.sqrt(g.length))))
+  const pitch = 9.85 + (largest - 3) * 2.5
+  const packed = names.length > 6 || largest > 4
+  const labels = groupBy(names, shortName)
+  const sizes = names.map(n => Math.ceil(Math.sqrt(groups.get(n)!.length)) * 2.55 + 1.5)
+  const target = Math.sqrt(sizes.reduce((sum, w) => sum + (w + 0.85) ** 2, 0))
+  const slots = new Map<number, Point>()
+  let left = 0, top = 0, height = 0, right = 0
+  if (packed) {
+    // Pack variable-sized districts in descending shelves. One large namespace
+    // should not force every other parcel to reserve the same footprint.
+    for (const i of sizes.map((_, i) => i).sort((a, b) => sizes[b] - sizes[a])) {
+      const size = sizes[i] + 0.85
+      if (left && left + size > target) { top += height; left = height = 0 }
+      slots.set(i, [left + size / 2, 0, top + size / 2])
+      height = Math.max(height, size)
+      left += size
+      right = Math.max(right, left)
+    }
+  }
   const buildings = new Map<string, Building>()
   const districts = names.map((name, i) => {
-    const label = names.filter(n => shortName(n) === shortName(name)).length > 1 ? name : shortName(name)
+    const label = labels.get(shortName(name))!.length > 1 ? name : shortName(name)
     const color = palette[i % palette.length]
     const col = Math.floor(i / rows)
     const row = col % 2 ? i % rows : rows - 1 - i % rows
-    const x = (col - (columns - 1) / 2) * pitch
-    const z = (row - (rows - 1) / 2) * pitch
+    const x = packed ? slots.get(i)![0] - right / 2 : (col - (columns - 1) / 2) * pitch
+    const z = packed ? slots.get(i)![2] - (top + height) / 2 : (row - (rows - 1) / 2) * pitch
     const members = groups.get(name)!.sort((a, b) => b.methods.length - a.methods.length || a.id.localeCompare(b.id))
+    const side = Math.ceil(Math.sqrt(members.length))
+    const width = packed ? sizes[i] : pitch - 0.85
     const items = members.map((owner, j): Building => {
       // Large lots on four corners with a compact central lot for a fifth type.
       const lots = members.length === 5
@@ -65,5 +84,6 @@ export function layout(graph: Graph): Layout {
     for (const item of items) buildings.set(item.owner.id, item)
     return { name, label, color, center: [x, 0, z] as Point, width, buildings: items }
   })
-  return { districts, buildings, span: (columns + rows) * pitch / Math.SQRT2 }
+  const span = (packed ? right + top + height : (columns + rows) * pitch) / Math.SQRT2
+  return { districts, buildings, span }
 }

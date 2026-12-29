@@ -34,12 +34,13 @@ class Blocks {
 
 const blend = (a: string, b: string, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t)
 
-function terrain(blocks: Blocks, { center: [x, , z], width, color, buildings }: District) {
+function terrain(blocks: Blocks, { center: [x, , z], width, color, buildings }: District, compact: boolean) {
   const edge = width / 2
   const asphalt = blend('#101b32', color, 0.048)
   blocks.box(x, -0.45, z, width, 0.67, width, '#243653')
   blocks.box(x, -0.32, z, width + 0.018, 0.042, width + 0.018, color, true)
   blocks.box(x, -0.09, z, width, 0.18, width, asphalt)
+  if (compact) return
   for (const dir of [-1, 1]) {
     const border = dir * (edge - 0.16)
     blocks.box(x + border, 0, z, 0.045, 0.026, width - 0.3, color)
@@ -123,11 +124,23 @@ function tower(blocks: Blocks, b: Building) {
   }
 }
 
+function compactTower(blocks: Blocks, { center: [x, , z], width: w, height: h, variant, color }: Building) {
+  const d = w * (variant % 2 ? 0.85 : 1)
+  blocks.box(x, h / 2, z, w, h, d, blend('#162038', color, 0.19))
+  const floors = Math.min(6, Math.floor(h / 0.55))
+  for (let i = 1; i <= floors; i++) {
+    blocks.box(x, h * i / (floors + 1), z, w + 0.02, 0.14, d + 0.02, color)
+  }
+  blocks.box(x, h, z, w + 0.08, 0.12, d + 0.08, color)
+  blocks.box(x, h + 0.21, z, w * 0.65, 0.34, d * 0.65, blend('#162038', color, 0.44))
+}
+
 export function buildCity(layout: Layout) {
   const blocks = new Blocks()
+  const compact = layout.buildings.size > 60
   for (const district of layout.districts) {
-    terrain(blocks, district)
-    for (const building of district.buildings) tower(blocks, building)
+    terrain(blocks, district, compact || district.width < 5)
+    for (const building of district.buildings) (compact ? compactTower : tower)(blocks, building)
   }
   return blocks.geometry()
 }

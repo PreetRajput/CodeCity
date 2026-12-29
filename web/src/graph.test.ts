@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { layout } from './city/layout'
-import { indexGraph, matches, trace, type Call, type CodeClass } from './graph'
+import { allFilters, githubSource, indexGraph, matches, scope, trace, type Call, type CodeClass } from './graph'
 
 const location = { file: 'Fixture.cs', line: 1 }
 const get = { verb: 'GET', route: '/api/orders/{id}', methodId: 'get' }
@@ -88,6 +88,37 @@ it('keeps the camera span finite even with no classes to draw', () => {
   expect(city.districts).toEqual([])
   expect(city.buildings.size).toBe(0)
   expect(Number.isFinite(city.span)).toBe(true)
+})
+
+it('indexes incoming and outgoing dependencies without counting repeated calls twice', () => {
+  const g = graph(call('get', 'lookup'), call('post', 'lookup'), call('lookup', 'query', 'inferred'))
+  expect(scope(g, allFilters).dependencies).toBe(2)
+  expect(g.neighbors.get('Api.Services.Orders')?.incoming).toEqual([{ owner: classes[0], confidence: 'verified' }])
+  expect(g.neighbors.get('Store.Data.Database')?.incoming).toEqual([{ owner: classes[1], confidence: 'inferred' }])
+})
+
+it('stops at hidden methods without synthesizing a shortcut', () => {
+  const g = graph(call('get', 'lookup'), call('lookup', 'query', 'inferred'))
+  const subset = scope(g, { ...allFilters, namespace: 'Api.Controllers' })
+  expect(subset.endpoints).toHaveLength(2)
+  expect(subset.dependencies).toBe(0)
+  const { paths, outside } = trace(g, get, subset.classes)
+  expect(outside).toBe(true)
+  expect(paths[0].steps.map(s => s.method.id)).toEqual(['get'])
+})
+
+it('encodes each source path segment at the pinned revision', () => {
+  const repository = { name: 'org/repo', branch: 'feature/demo', commit: '1'.repeat(40) }
+  expect(githubSource(indexGraph({ ...empty, repository }), { file: 'src/Foo #1.cs', line: 27 }))
+    .toBe('https://github.com/org/repo/blob/' + repository.commit + '/src/Foo%20%231.cs#L27')
+})
+
+it('packs a large mixed-size city into unique lots within camera bounds', () => {
+  const many = Array.from({ length: 1500 }, (_, i) => codeClass('Api.Area' + (i < 280 ? 0 : i % 121), 'Class' + i, []))
+  const city = layout(indexGraph({ ...empty, classes: many }))
+  const lots = [...city.buildings.values()]
+  expect(new Set(lots.map(l => l.center.join(','))).size).toBe(1500)
+  expect(lots.every(({ center: [x, , z] }) => Math.abs(x - z) * Math.SQRT2 < city.span)).toBe(true)
 })
 
 it('maps each namespace and class exactly once, including duplicate short names and a class with no methods', () => {

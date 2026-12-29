@@ -34,10 +34,14 @@ internal static class ProjectSources
         if (trees.Length == 0)
             throw new ArgumentException("No C# source files found under the project directory.");
 
+        return Compile(Path.GetFileNameWithoutExtension(projectFile), trees, []);
+    }
+
+    internal static CSharpCompilation Compile(string name, SyntaxTree[] trees, IEnumerable<MetadataReference> references)
+    {
         var topLevel = trees.Any(tree => tree.GetCompilationUnitRoot().Members.Any(m => m is GlobalStatementSyntax));
         var kind = topLevel ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
-        return CSharpCompilation.Create(Path.GetFileNameWithoutExtension(projectFile),
-            trees, References.Value, new CSharpCompilationOptions(kind));
+        return CSharpCompilation.Create(name, trees, References.Value.Concat(references), new CSharpCompilationOptions(kind));
     }
 
     private static IEnumerable<string> SourceFiles(string directory)
