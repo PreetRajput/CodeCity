@@ -13,8 +13,7 @@ public sealed record History(Revision[] Commits, bool More);
 
 public sealed partial class GitHubImport(HttpClient http)
 {
-    [GeneratedRegex(@"^https://github\.com/([a-z0-9][a-z0-9-]{0,38}/[a-z0-9_.-]{1,100}?)(?:\.git)?/?\z",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\Ahttps://github\.com/([a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}?)(?:\.git)?/?\z")]
     private static partial Regex UrlPattern();
 
     [GeneratedRegex(@"\A[0-9a-fA-F]{40}\z")]
@@ -117,12 +116,12 @@ public sealed partial class GitHubImport(HttpClient http)
     private async Task<MemoryStream> Download(string uri, int limit, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.UserAgent.ParseAdd("CodeCity/0.5");
+        request.Headers.UserAgent.ParseAdd("CodeCity/1.0");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (!response.IsSuccessStatusCode)
             throw new InvalidDataException(response.StatusCode switch
             {
-                HttpStatusCode.NotFound => "GitHub could not find that public repository, branch or commit. Check the URL and SHA.",
+                HttpStatusCode.NotFound => "GitHub could not find that public repository, PR, branch or commit. Check the URL and SHA.",
                 HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests =>
                     "GitHub denied the request or its public API limit was reached. Try again later.",
                 HttpStatusCode.MovedPermanently => "The repository or branch moved. Use its current GitHub URL and branch.",

@@ -45,15 +45,17 @@ public static class SourceAnalyzer
                 models.Add(tree, model);
                 var root = tree.GetRoot(token);
                 foreach (var declaration in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+                {
                     if (model.GetDeclaredSymbol(declaration, token) is { TypeKind: TypeKind.Class } type)
                         classes.TryAdd(ids.Type(type), (project, type));
+                    if (repository != null && classes.Count > 2500)
+                        throw new InvalidDataException("This snapshot exceeds the 2,500 class limit.");
+                }
                 resolver.IndexRegistrations(model, root);
             }
         }
         if (repository != null && classes.Count == 0)
             throw new InvalidDataException("No classes found inside the C# project directories.");
-        if (repository != null && classes.Count > 2500)
-            throw new InvalidDataException("This snapshot exceeds the 2,500 class limit.");
 
         var buildings = new List<CodeClass>();
         var calls = new List<Call>();
@@ -80,7 +82,12 @@ public static class SourceAnalyzer
                     SourceLocation.At(body.Locations[0]), SourceRange.Of(body.DeclaringSyntaxReferences),
                     references.TryGetValue(id, out var types) ? types.Order(StringComparer.Ordinal).ToArray() : []));
                 if (controller)
-                    endpoints.AddRange(ControllerRoutes.Read(method, id, diagnostics));
+                    foreach (var endpoint in ControllerRoutes.Read(method, id, diagnostics))
+                    {
+                        if (repository != null && endpoints.Count >= 10000)
+                            throw new InvalidDataException("This snapshot exceeds the 10,000 route limit.");
+                        endpoints.Add(endpoint);
+                    }
 
                 foreach (var reference in body.DeclaringSyntaxReferences)
                 {

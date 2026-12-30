@@ -6,12 +6,15 @@ export type Snapshot = { graph: Graph; revision: Revision }
 type Progress = (label: string) => void
 type Repository = NonNullable<Analysis['repository']>
 
+const lengths = new WeakMap<object, number>()
+const analysisSize = (data: Analysis) => (lengths.get(data) ?? JSON.stringify(data).length) * 2
+
 export async function request<T>(body: object, signal: AbortSignal, progress: Progress): Promise<T> {
   const response = await fetch('/__codecity/import', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
   })
   if (!response.body || !response.headers.get('Content-Type')?.includes('application/x-ndjson'))
-    throw new Error('Start CodeCity with npm run dev or npm run preview to enable repository imports.')
+    throw new Error('The analyzer is unavailable. Start the full CodeCity server and retry.')
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
   let result: T | undefined
@@ -24,12 +27,17 @@ export async function request<T>(body: object, signal: AbortSignal, progress: Pr
     }
     let start = 0, end
     while ((end = value.indexOf('\n', start)) >= 0) {
-      const event = JSON.parse(buffer + value.slice(start, end))
+      const line = buffer + value.slice(start, end)
+      const event = JSON.parse(line)
       buffer = ''
       start = end + 1
       if (event.error) throw new Error(event.error)
       if (event.progress) progress(event.progress)
-      if (event.result) result = event.result
+      if (event.result) {
+        result = event.result
+        // Reuse the received size for cache eviction without reserializing the graph.
+        if (typeof result === 'object' && result !== null) lengths.set(result, line.length)
+      }
     }
     buffer += value.slice(start)
   }
@@ -106,7 +114,7 @@ export async function analyze(url: string, branch: string, revision: Revision, s
   if (data.repository?.commit !== sha) throw new Error('The returned snapshot does not match the selected revision.')
   const snapshot = { graph: indexGraph(data), revision }
   publicGraphs.add(snapshot.graph)
-  snapshots.put(data.repository.name, snapshot, JSON.stringify(data).length * 2)
+  snapshots.put(data.repository.name, snapshot, analysisSize(data))
   return snapshot
 }
 
@@ -119,7 +127,7 @@ export async function pinned(name: string, revision: Revision, signal: AbortSign
   const snapshot = { graph: indexGraph(data), revision }
   pinnedGraphs.add(snapshot.graph)
   publicGraphs.add(snapshot.graph)
-  snapshots.put(name, snapshot, JSON.stringify(data).length * 2)
+  snapshots.put(name, snapshot, analysisSize(data))
   return snapshot
 }
 

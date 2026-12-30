@@ -3,32 +3,59 @@ import type { Building, District, Layout } from './layout'
 
 // Batch the opaque city into a single draw call, including facade details.
 // Face shading is baked into the vertex colors to keep tiny windows crisp.
+const lights = [0.51, 0.65, 1, 0.29, 0.78, 0.44]
+
 class Blocks {
-  private positions: number[] = []
-  private colors: number[] = []
-  private indices: number[] = []
+  private boxes = 0
+  private positions: Float32Array
+  private colors: Uint16Array
+  private indices: Uint32Array
   private cube = new THREE.BoxGeometry()
-  get offset() { return this.positions.length / 3 }
+  get offset() { return this.boxes * 24 }
+
+  constructor(capacity: number) {
+    this.positions = new Float32Array(capacity * 72)
+    this.colors = new Uint16Array(capacity * 72)
+    this.indices = new Uint32Array(capacity * 36)
+  }
 
   box(x: number, y: number, z: number, w: number, h: number, d: number,
       shade: THREE.ColorRepresentation, lit = false) {
+    if (this.offset * 3 === this.positions.length) {
+      const next = this.boxes * 2
+      const positions = new Float32Array(next * 72), colors = new Uint16Array(next * 72), indices = new Uint32Array(next * 36)
+      positions.set(this.positions)
+      colors.set(this.colors)
+      indices.set(this.indices)
+      this.positions = positions
+      this.colors = colors
+      this.indices = indices
+    }
     const color = new THREE.Color(shade)
-    const start = this.positions.length / 3
+    const start = this.offset
     const points = this.cube.attributes.position
     for (let i = 0; i < points.count; i++) {
-      this.positions.push(x + points.getX(i) * w, y + points.getY(i) * h, z + points.getZ(i) * d)
-      const light = lit ? 1 : [0.51, 0.65, 1, 0.29, 0.78, 0.44][i >> 2]
-      this.colors.push(color.r * light, color.g * light, color.b * light)
+      const k = (start + i) * 3
+      this.positions[k] = x + points.getX(i) * w
+      this.positions[k + 1] = y + points.getY(i) * h
+      this.positions[k + 2] = z + points.getZ(i) * d
+      const light = (lit ? 1 : lights[i >> 2]) * 65535
+      this.colors[k] = Math.round(color.r * light)
+      this.colors[k + 1] = Math.round(color.g * light)
+      this.colors[k + 2] = Math.round(color.b * light)
     }
-    for (const index of this.cube.index!.array) this.indices.push(index + start)
+    const index = this.cube.index!.array
+    for (let i = 0; i < index.length; i++) this.indices[this.boxes * 36 + i] = index[i] + start
+    this.boxes++
   }
 
   geometry() {
     this.cube.dispose()
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3))
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
-    geometry.setIndex(this.indices)
+    geometry.setAttribute('position', new THREE.BufferAttribute(this.positions.subarray(0, this.offset * 3), 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(this.colors.subarray(0, this.offset * 3), 3, true))
+    const indices = this.indices.subarray(0, this.boxes * 36)
+    geometry.setIndex(new THREE.BufferAttribute(this.offset < 65535 ? Uint16Array.from(indices) : indices, 1))
     return geometry
   }
 }
@@ -137,7 +164,7 @@ function compactTower(blocks: Blocks, { center: [x, , z], width: w, height: h, v
 }
 
 export function buildCity(layout: Layout) {
-  const blocks = new Blocks()
+  const blocks = new Blocks(layout.buildings.size > 60 ? layout.buildings.size * 9 + layout.districts.length * 3 : 4096)
   const ranges = new Map<string, [number, number]>()
   const compact = layout.buildings.size > 60
   const draw = compact ? compactTower : tower

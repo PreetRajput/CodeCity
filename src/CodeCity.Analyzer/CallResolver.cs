@@ -14,6 +14,15 @@ internal sealed class CallResolver(List<string> diagnostics, SymbolIds ids)
     {
         foreach (var syntax in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
+            var name = syntax.Expression switch
+            {
+                SimpleNameSyntax simple => simple,
+                MemberAccessExpressionSyntax access => access.Name,
+                MemberBindingExpressionSyntax binding => binding.Name,
+                _ => null
+            };
+            if (name != null && name.Identifier.ValueText is not ("AddScoped" or "AddTransient" or "AddSingleton"))
+                continue;
             if (model.GetSymbolInfo(syntax).Symbol is not IMethodSymbol method ||
                 method.Name is not ("AddScoped" or "AddTransient" or "AddSingleton") ||
                 method.ContainingType.ToDisplayString() !=
@@ -50,13 +59,12 @@ internal sealed class CallResolver(List<string> diagnostics, SymbolIds ids)
             if (model.GetOperation(syntax) is not IInvocationOperation invocation)
                 continue;
             var target = invocation.TargetMethod;
+            if (!ids.IsProject(target)) continue;
             var at = SourceLocation.At(syntax.GetLocation());
             var inferred = target.ContainingType.TypeKind == TypeKind.Interface;
             var evidence = $"Roslyn bound the invocation to {target.ToDisplayString()}";
             if (inferred)
             {
-                if (!ids.IsProject(target.ContainingType))
-                    continue;
                 if (!IsInjected(invocation.Instance, model.Compilation) ||
                     !registrations.TryGetValue(ids.Type(target.ContainingType), out var registration) ||
                     registration?.Implementation.FindImplementationForInterfaceMember(target)
