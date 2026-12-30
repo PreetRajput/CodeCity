@@ -1,7 +1,7 @@
 // The Vite public directory is also a local analysis scratch directory.
 // Build both distributions from a fresh, allowlisted sample instead.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { build } from 'vite'
@@ -29,14 +29,18 @@ try {
   // generated files from web/public are inputs to the published build.
   writeFileSync(project, git('cat-file', 'blob', tree + ':StoreApi.csproj'))
   writeFileSync(join(assets, 'mark.svg'), git('cat-file', 'blob', 'HEAD:web/public/mark.svg'))
-  execFileSync('dotnet', ['build', '../src/CodeCity.Analyzer', '--disable-build-servers'],
+  // Never overwrite the Debug worker a developer might be using for an import.
+  // Keep the worker outside the public assets and use this same build for every fixture.
+  const runtime = join(root, 'worker')
+  const analyzer = join(runtime, 'CodeCity.Analyzer.dll')
+  execFileSync('dotnet', ['publish', '../src/CodeCity.Analyzer', '-c', 'Release',
+    '--disable-build-servers', '-p:UseAppHost=false', '-o', runtime],
     { stdio: 'inherit', windowsHide: true })
   const input = git('archive', '--format=zip', '--prefix=StoreApi/', tree)
-  const bytes = execFileSync('dotnet', [resolve('../src/CodeCity.Analyzer/bin/Debug/net10.0/CodeCity.Analyzer.dll'),
-    '--fixture'], { input, windowsHide: true })
+  const bytes = execFileSync('dotnet', [analyzer, '--fixture'], { input, windowsHide: true })
   if (JSON.parse(bytes).diagnostics.length) throw Error('Cannot publish a fixture with unresolved analysis errors.')
   writeFileSync(join(assets, 'analysis.json'), bytes)
-  execFileSync(process.execPath, ['scripts/fixture.mjs', assets, project], { stdio: 'inherit', windowsHide: true })
+  execFileSync(process.execPath, ['scripts/fixture.mjs', assets, project, analyzer], { stdio: 'inherit', windowsHide: true })
   await build({ mode: demo ? 'demo' : 'production', base: './', publicDir: assets,
     build: { outDir: demo ? 'dist-demo' : 'dist', emptyOutDir: true } })
   if (!demo) {
@@ -44,9 +48,7 @@ try {
       ssr: 'server/production.ts', target: 'node22', outDir: 'server-dist', emptyOutDir: true,
       rollupOptions: { output: { entryFileNames: 'server.mjs' } },
     } })
-    execFileSync('dotnet', ['publish', '../src/CodeCity.Analyzer', '-c', 'Release', '--no-restore',
-      '--disable-build-servers', '-p:UseAppHost=false', '-o', resolve('server-dist/analyzer')],
-      { stdio: 'inherit', windowsHide: true })
+    cpSync(runtime, resolve('server-dist/analyzer'), { recursive: true })
   }
 } finally {
   if (dirname(realpathSync(root)) === temporary) rmSync(root, { recursive: true, force: true })
