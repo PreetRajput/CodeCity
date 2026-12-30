@@ -6,9 +6,11 @@
   "scripts": {
     "analyze": "dotnet run --project ../src/CodeCity.Analyzer -- ../samples/StoreApi/StoreApi.csproj public/analysis.json && node scripts/fixture.mjs",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "build:demo": "tsc --noEmit && node scripts/build.mjs --demo",
     "test": "vitest run src",
     "test:e2e": "playwright test",
+    "test:demo": "playwright test --config playwright.static.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

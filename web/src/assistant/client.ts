@@ -9,6 +9,7 @@ async function send(body: object, signal: AbortSignal) {
 }
 
 export async function status(signal: AbortSignal): Promise<string> {
+  if (import.meta.env.MODE === 'demo') return 'mock'
   const response = await send({ action: 'status' }, signal)
   const result = await response.json()
   if (!response.ok) throw new Error(result.error)
@@ -16,6 +17,14 @@ export async function status(signal: AbortSignal): Promise<string> {
 }
 
 export async function ask(prompt: Prompt, signal: AbortSignal, accept: (choice: Choice) => void) {
+  if (import.meta.env.MODE === 'demo') {
+    for (const fact of prompt.facts.slice(0, maxAnswers)) {
+      await new Promise(resolve => setTimeout(resolve, 90))
+      signal.throwIfAborted()
+      accept({ id: fact.id, show: fact.tour ? 'walk' : 'explain' })
+    }
+    return
+  }
   const response = await send(prompt, signal)
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   const used = new Set<string>()
