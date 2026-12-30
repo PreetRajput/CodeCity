@@ -7,7 +7,9 @@ import { Explorer } from './Explorer'
 import { Inspector } from './Inspector'
 import { RequestPath } from './RequestPath'
 import { ImportDialog } from './ImportDialog'
-import { HistoryDialog, type Pair } from './review/HistoryDialog'
+import { HistoryDialog } from './review/HistoryDialog'
+import { comparison, staticDemo } from './review/pull'
+import { restore, type Session } from './review/share'
 import { Review } from './review/Review'
 import { Overview } from './Overview'
 import { AskButton, Assistant } from './assistant/Assistant'
@@ -23,6 +25,8 @@ function Guide({ graph, close }: { graph: Graph; close: () => void }) {
   return <dialog ref={dialog} onClose={close} aria-label="City guide">
     <button className="icon" aria-label="Close guide" onClick={close}><X /></button>
     <h2>City guide</h2>
+    {staticDemo && <p>This static demo includes StoreApi, its three fixture commits, shared review links and the offline assistant.
+      Importing GitHub repositories or PRs and using cloud or Ollama models requires the local CodeCity server.</p>}
     <p>Each district is a namespace. Buildings are classes. Height roughly reflects the number of declared methods. Click a building or path step to see source lines, methods and dependencies.</p>
     <h3>Exploring the city</h3>
     <p>Press <kbd>/</kbd> to search. Drag to orbit, scroll to zoom, or right-drag to pan. Use two fingers to pinch or pan on touch screens. Reset the camera with the focus icon.</p>
@@ -37,11 +41,14 @@ function Guide({ graph, close }: { graph: Graph; close: () => void }) {
   </dialog>
 }
 
-function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load: (graph: Graph) => void }) {
+function Workspace({ graph, sample, load, initial }: {
+  graph: Graph; sample: Graph; load: (graph: Graph) => void; initial?: Session
+}) {
   const [filters, setFilters] = useState(allFilters)
   const visible = useMemo(() => scope(graph, filters), [graph, filters])
   const city = useMemo(() => layout(visible), [visible])
-  const [pair, setPair] = useState<Pair>()
+  const [session, setSession] = useState(initial)
+  const pair = session?.pair
   const [history, setHistory] = useState(false)
   const [importing, setImporting] = useState(false)
   const [active, setActive] = useState<Endpoint | undefined>(() =>
@@ -97,18 +104,18 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const dialog = history && <HistoryDialog graph={graph} previous={pair} close={() => setHistory(false)}
-    review={next => { setPair(next); setHistory(false) }} />
-  if (pair) return <>
-    <Review key={pair.map(s => s.revision.sha).join(':')} pair={pair} choose={() => setHistory(true)}
-      paused={history} exit={() => setPair(undefined)} />
+  const dialog = history && <HistoryDialog graph={initial && pair ? pair[1].graph : graph} previous={pair} close={() => setHistory(false)}
+    review={next => { clearShare(); setSession(comparison(next)); setHistory(false) }} />
+  if (session) return <>
+    <Review key={session.pair.map(s => s.revision.sha).join(':')} session={session} choose={() => setHistory(true)}
+      paused={history} exit={() => { if (initial) load(sample); else setSession(undefined) }} />
     {dialog}
   </>
 
   return <main>
     {dialog}
     <header className="top">
-      <h1><img src="/mark.svg" alt="" />CodeCity</h1><div className="separator" />
+      <h1><img src={import.meta.env.BASE_URL + 'mark.svg'} alt="" />CodeCity</h1><div className="separator" />
       <span className="project" title={graph.repository ? graph.project + ' · ' + graph.repository.branch + ' · ' + graph.repository.commit : graph.project}>
         <FolderClosed size={17} /><b>{graph.project.split('/').at(-1)}</b><span>{graph.repository?.commit.slice(0, 7) ?? 'C#'}</span></span>
       <Overview graph={graph} visible={visible} filters={filters} change={next => {
@@ -119,8 +126,9 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
       <AskButton open={ask} toggle={() => setAsk(!ask)} />
       <button className="time-button" aria-label="Git Time Machine" title="Git Time Machine"
         onClick={() => { setPlaying(false); setHistory(true) }}><History size={17} /><span>Time Machine</span></button>
-      <button className="import-button" aria-label="Import repository" onClick={() => { setPlaying(false); setImporting(true) }}>
-        <Github size={16} />Import<span> repository</span></button>
+      {staticDemo ? <button className="import-button" onClick={() => setHelp(true)}>Static demo</button> :
+        <button className="import-button" aria-label="Import repository" onClick={() => { setPlaying(false); setImporting(true) }}>
+          <Github size={16} />Import<span> repository</span></button>}
       <button className="guide" onClick={() => setHelp(true)} aria-label="City guide"><CircleHelp size={17} /><span>Guide</span></button>
     </header>
     <div className="workspace">
@@ -163,24 +171,56 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
     </div>
     {help && <Guide graph={graph} close={() => setHelp(false)} />}
     {importing && <ImportDialog close={() => setImporting(false)} current={graph} sample={sample}
+      onReview={next => { setImporting(false); setSession(next) }}
       onLoad={next => { setImporting(false); load(next) }} />}
   </main>
+}
+
+function clearShare() {
+  if (window.location.hash.startsWith('#review')) window.history.replaceState(null, '', window.location.pathname)
+}
+
+function SharedReview({ hash, sample, cancel, load }: {
+  hash: string; sample: Graph; cancel(): void; load(graph: Graph): void
+}) {
+  const [session, setSession] = useState<Session>()
+  const [progress, setProgress] = useState('Restoring review')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const task = new AbortController()
+    restore(hash, task.signal, setProgress).then(result => {
+      if (!task.signal.aborted) setSession(result)
+    }).catch(e => { if (!task.signal.aborted) setError(e.message) })
+    return () => task.abort()
+  }, [hash])
+  if (session) return <Workspace graph={sample} sample={sample} initial={session} load={load} />
+  return <div className="empty restore">
+    <img src={import.meta.env.BASE_URL + 'mark.svg'} alt="CodeCity" width={44} />
+    {error ? <p role="alert">{error}</p> : <p role="status">{progress}…</p>}
+    <button className="primary" onClick={cancel}>{error ? 'Open sample' : 'Cancel'}</button>
+  </div>
 }
 
 export function App() {
   const [graph, setGraph] = useState<Graph>()
   const [sample, setSample] = useState<Graph>()
   const [revision, setRevision] = useState(0)
+  const [hash, setHash] = useState(window.location.hash)
   const [error, setError] = useState('')
   useEffect(() => {
-    fetch('/analysis.json', { cache: 'no-store' })
+    const navigate = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', navigate)
+    fetch(import.meta.env.BASE_URL + 'analysis.json', { cache: 'no-store' })
       .then(response => {
         if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json'))
           throw new Error('No analysis found.')
         return response.json()
       }).then(indexGraph).then(value => { setGraph(value); setSample(value) }).catch(err => setError(err.message))
+    return () => window.removeEventListener('hashchange', navigate)
   }, [])
   if (error) return <div className="empty" role="alert">{error} Run <code>npm run analyze</code> in web and reload.</div>
   if (!graph || !sample) return <div className="empty">Loading the city…</div>
-  return <Workspace key={revision} graph={graph} sample={sample} load={next => { setGraph(next); setRevision(r => r + 1) }} />
+  const load = (next: Graph) => { clearShare(); setHash(''); setGraph(next); setRevision(r => r + 1) }
+  if (hash.startsWith('#review')) return <SharedReview key={hash} hash={hash} sample={sample} load={load} cancel={() => load(sample)} />
+  return <Workspace key={revision} graph={graph} sample={sample} load={load} />
 }

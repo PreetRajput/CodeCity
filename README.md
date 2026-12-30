@@ -17,6 +17,18 @@ npm run dev
 
 Open the loopback URL printed by Vite, normally [http://127.0.0.1:5173](http://127.0.0.1:5173). Use the numeric loopback address. No database, API key or service account is required. `npm run analyze` builds CodeCity's trusted analyzer and generates `web/public/analysis.json` for StoreApi. Run it again after updating the analyzer or sample. It also builds a temporary bare Git repository from the bundled sample, analyzes its three commits into `web/public/fixture/`, and removes the temporary repository. Both generated outputs are ignored by Git.
 
+## Review and share
+
+Choose **Import repository**, paste a public GitHub PR URL such as [eShopOnWeb #827](https://github.com/dotnet-architecture/eShopOnWeb/pull/827) and select **Review pull request**. The dashboard compares the merge base to the contributor's head. Open **PR description** to inspect the full pins. Select a building, changed method or C# file for its source diff. Ask **Which endpoints should I retest?** for suggestions based on static paths.
+
+**Share Review** creates a link for a public comparison or the three-commit StoreApi demo. It preserves the pins, view, filter, building and endpoint. Recipients need the same CodeCity site or local server. Live GitHub links require the local analyzer. See the [review guide](docs/reviews.md) for a walkthrough, stale links and limitations.
+
+![Pinned eShopOnWeb pull request with a selected changed class](docs/public-pr.png)
+
+### Build a static demo
+
+From `web` in a Git checkout with the prerequisites above and `npm ci` complete, run `npm run build:demo`. Serve the **contents of `web/dist-demo/` only** from a static HTTP server at the root or a subpath such as `/maps/city/`. No backend, accounts or keys are needed to use the demo. The sample, Time Machine, sharing and deterministic assistant work there. GitHub imports, Ollama and cloud providers require the local server. Use `npm run test:demo` to exercise both hosting layouts.
+
 ## Ask CodeCity
 
 Open **Ask** in the city or comparison toolbar. Try **Walk me through GET /api/orders/{id}**, then click **Show path** and use the step arrows. Each citation opens a line in the selected snapshot. The focus icon moves the camera to its building. In **Time Machine**, compare the oldest and newest StoreApi commits and ask **What changed between these commits?**
@@ -98,7 +110,7 @@ To inspect another small local project with the same constraints, run this from 
 dotnet run --project src/CodeCity.Analyzer -- path/to/Example.csproj web/public/analysis.json
 ```
 
-Keep generated snapshots local. They contain **full C# source**, symbols, relative paths, line numbers and diagnostics. Vite includes the local snapshot in `web/dist` when you build the viewer. GitHub imports do not modify this file.
+Keep `web/public` local. Development snapshots contain **full C# source**, symbols, relative paths, line numbers and diagnostics. GitHub imports do not modify this file. Both build commands regenerate distribution assets in isolation from the approved StoreApi Git tree. Use `npm run build` and `npm run preview` for the full application on loopback. Use `npm run build:demo` for static hosting.
 
 ## Tests
 
@@ -112,20 +124,25 @@ npm run analyze
 npm test
 npm run build
 npm run test:e2e
+npm run build:demo
+npm run test:demo
 ```
 
-Playwright uses installed Google Chrome on Windows and bundled Chromium elsewhere. On Linux or macOS, run `npx playwright install chromium` from `web` before the first browser test. Tests start an isolated Vite server on port 5178. The live GitHub test is opt-in. To run it and refresh the screenshots from PowerShell in `web`, use the following commands.
+Playwright uses installed Google Chrome on Windows and bundled Chromium elsewhere. On Linux or macOS, run `npx playwright install chromium` from `web` before the first browser test. The local suite starts Vite on port 5178. The static suite serves files from `dist-demo` on a temporary port. To include live GitHub tests and refresh screenshots from PowerShell in `web`, use the following commands.
 
 ```powershell
 $env:CODECITY_LIVE='1'
 $env:CODECITY_SCREENSHOT='1'
 npm run test:e2e
+npm run test:demo
 ```
 
 - [xUnit](tests/CodeCity.Analyzer.Tests) checks exact routes, method symbols, overloads, call sites, DI evidence, unresolved symbols source-only analysis using execution markers, pinned commit metadata, partial declarations and source spans.
 - [Vitest](web/src/graph.test.ts) checks branch isolation, recursion, search, graph validation and placement. [Comparison tests](web/src/review/review.test.ts) use the three generated Git snapshots to check classifications, source lines, exact call sites, unaffected routes, stable placement and cache eviction. [Assistant tests](web/src/assistant) check retrieval, scope, citations, provider streams, errors, cancellation, limits and action validation.
 - [Assistant demo](web/e2e/assistant.spec.ts) uses the mock provider even when a cloud model is configured. The optional live Ollama test is described in the [assistant guide](docs/assistant.md).
 - [Playwright](web/e2e/city.spec.ts) exercises the generated snapshot in a real browser, including a raycast against a 3D building. [Review tests](web/e2e/review.spec.ts) compare fixture revisions, filter the scene and check the diff and evidence. The opt-in [live test](web/e2e/repository.spec.ts) also compares two public eShopOnWeb revisions.
+
+- [PR and link tests](web/src/review/share.test.ts) check public provenance, merge-base selection, fork identity, unavailable commits and stale links. [Live PR tests](web/e2e/pull.spec.ts) exercise two fork-based PRs. [Static browser tests](web/e2e/demo.static.ts) verify the published fixture, the SQL edit and fresh-browser restoration.
 
 ## Scope and limitations
 

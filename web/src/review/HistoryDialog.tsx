@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Check, GitCompareArrows, History, LoaderCircle, X } from 'lucide-react'
 import type { Graph } from '../graph'
+import { staticDemo } from './pull'
 import { fixture, history, resolveSnapshot, snapshots, type Revision, type Snapshot } from './revisions'
 
 export type Pair = [Snapshot, Snapshot]
@@ -86,7 +87,8 @@ export function HistoryDialog({ graph, previous, close, review }: {
     <button className="icon" aria-label="Close history" onClick={close}><X /></button>
     <h2><History size={21} />Git Time Machine</h2>
     <p>{repo ? repo.name + ' · ' + repo.branch + ' · history through ' + short(repo.commit)
-      : 'StoreApi · Offline fixture with three Git commits. Import a public repository to explore its history.'}</p>
+      : 'StoreApi · Offline fixture with three Git commits. ' + (staticDemo ? 'GitHub imports require the local analyzer.' :
+        'Import a public repository to explore its history.')}</p>
     <fieldset disabled={!!progress}>
       <div className="revision-pair">
         {picker('Before', base, setBase)}

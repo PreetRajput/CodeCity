@@ -82,7 +82,10 @@ export function compare(before: Graph, after: Graph) {
   const endpoints = new Map([...base.endpoints, ...head.endpoints])
   const related = new Set([...base.classes, ...head.classes, ...changed.map(c => c.id)])
   const dependencies = changed.flatMap(c => c.dependencies.map(link => ({ owner: c.owner, link })))
-  return { before, after, classes, changed, dependencies, endpoints, related, base, head }
+  // Top-level statements and imports can change outside every class declaration.
+  const files = changes(Object.keys(before.sources ?? {}), Object.keys(after.sources ?? {}), file => file,
+    file => before.sources![file].replace(/\r\n?/g, '\n') !== after.sources![file].replace(/\r\n?/g, '\n'))
+  return { before, after, classes, changed, dependencies, endpoints, related, base, head, files }
 }
 
 export type Comparison = ReturnType<typeof compare>

@@ -22,14 +22,17 @@ function Cell({ graph, line }: { graph: Graph; line?: Line }) {
   </div>
 }
 
-export function DiffDialog({ pair, item, at, close }: { pair: Pair; item: Change; at?: Reference; close(): void }) {
+export function DiffDialog({ pair, change, at, close }: {
+  pair: Pair; change: Change | Delta<string>; at?: Reference; close(): void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     dialog.current?.showModal()
     dialog.current?.querySelector('.cited')?.scrollIntoView({ block: 'center' })
   }, [])
   const [before, after] = pair
-  const result = useMemo(() => lineDiff(before.graph, after.graph, item.before, item.after), [before, after, item])
+  const item = 'owner' in change ? change : undefined
+  const result = useMemo(() => lineDiff(before.graph, after.graph, change.before, change.after), [before, after, change])
   const pageSize = 150
   const cited = at ? result.rows.findIndex(row => {
     const line = at.side === 'before' ? row.left : row.right
@@ -39,20 +42,22 @@ export function DiffDialog({ pair, item, at, close }: { pair: Pair; item: Change
   const start = page * pageSize
   return <dialog className="diff-dialog" ref={dialog} aria-label="Source comparison" onClose={close}>
     <button className="icon" aria-label="Close diff" onClick={close}><X /></button>
-    <h2><FileDiff size={20} />{item.owner.name}<small className={item.status}>{item.status}</small></h2>
-    <p>{item.owner.namespace} · {item.owner.project ?? after.graph.project}</p>
-    <div className="deltas">
+    <h2><FileDiff size={20} />{'owner' in change ? change.owner.name : change.after ?? change.before}
+      <small className={change.status}>{change.status}</small></h2>
+    {item && <p>{item.owner.namespace} · {item.owner.project ?? after.graph.project}</p>}
+    {item && <div className="deltas">
       {!!item.methods.length && <div>Methods {describe(item.methods, m => m.signature)}</div>}
       {!!item.endpoints.length && <div>Endpoints {describe(item.endpoints, e => e.verb + ' ' + e.route)}</div>}
       {!!item.dependencies.length && <div>Dependencies {describe(item.dependencies, l => l.owner.name + ' (' + l.confidence + ')')}</div>}
-    </div>
+    </div>}
     <div className="diff-head">{pair.map(({ graph, revision }, i) => {
-      const target = i ? item.after : item.before
-      const href = target && githubSource(graph, target.location)
-      return <div key={revision.sha}>
+      const source = i ? change.after : change.before
+      const target = typeof source === 'string' ? { file: source, line: 1 } : source?.location
+      const href = target && githubSource(graph, target)
+      return <div key={i}>
         {i ? 'After' : 'Before'}<code>{short(revision.sha)}</code>
-        {target && (href ? <a href={href} target="_blank" rel="noreferrer">{target.location.file}</a> :
-          <span>{target.location.file}</span>)}
+        {target && (href ? <a href={href} target="_blank" rel="noreferrer">{target.file}</a> :
+          <span>{target.file}</span>)}
         {!result.limited && <b className={i ? 'added' : 'removed'}>{i ? '+' + result.added : '−' + result.removed}</b>}
       </div>
     })}</div>
@@ -60,8 +65,8 @@ export function DiffDialog({ pair, item, at, close }: { pair: Pair; item: Change
       <div className="diff-scroll" key={page}>
         {result.rows.slice(start, start + pageSize).map(({ left, right, same }, i) => {
           const previous = result.rows[start + i - 1]
-          const fileChange = (left && left.file !== previous?.left?.file && (item.before?.declarations?.length ?? 0) > 1) ||
-            (right && right.file !== previous?.right?.file && (item.after?.declarations?.length ?? 0) > 1)
+          const fileChange = (left && left.file !== previous?.left?.file && (item?.before?.declarations?.length ?? 0) > 1) ||
+            (right && right.file !== previous?.right?.file && (item?.after?.declarations?.length ?? 0) > 1)
           return <Fragment key={i}>
             {fileChange && <div className="diff-files"><span>{left?.file}</span><span>{right?.file}</span></div>}
             <div className={'diff-row' + (same ? '' : ' edited') + (start + i === cited ? ' cited' : '')}>

@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Github, GitBranch, GitCommitHorizontal, LoaderCircle, X } from 'lucide-react'
 import type { Graph } from './graph'
 import { analyze, request } from './review/revisions'
+import { openPull } from './review/pull'
+import type { Session } from './review/share'
 
 type Branch = { name: string; sha: string }
 type Choices = { branches: Branch[]; more: boolean; defaultBranch: string }
 
-export function ImportDialog({ close, onLoad, current, sample }: {
-  close: () => void; onLoad: (graph: Graph) => void; current: Graph; sample: Graph
+export function ImportDialog({ close, onLoad, onReview, current, sample }: {
+  close: () => void; onLoad: (graph: Graph) => void; onReview: (review: Session) => void; current: Graph; sample: Graph
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const abort = useRef<AbortController | null>(null)
@@ -18,6 +20,7 @@ export function ImportDialog({ close, onLoad, current, sample }: {
   const [commit, setCommit] = useState('')
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
+  const pull = /\/pull(?:\/|$)/i.test(url.trim())
   useEffect(() => {
     ref.current?.showModal()
     return () => abort.current?.abort()
@@ -31,7 +34,10 @@ export function ImportDialog({ close, onLoad, current, sample }: {
     setError('')
     setProgress('Connecting to GitHub')
     try {
-      if (!choices || nextPage) {
+      if (pull) {
+        const review = await openPull(url, controller.signal, setProgress)
+        if (!controller.signal.aborted) onReview(review)
+      } else if (!choices || nextPage) {
         const data = await request<Choices>({ action: 'branches', url, page: nextPage ?? 1 }, controller.signal, setProgress)
         if (!choices) choose(data.branches.find(b => b.name === data.defaultBranch) ?? data.branches[0])
         setChoices({ ...data, branches: [...(choices?.branches ?? []), ...data.branches] })
@@ -49,15 +55,16 @@ export function ImportDialog({ close, onLoad, current, sample }: {
   }
   return <dialog className="import-dialog" ref={ref} onClose={close} aria-label="Import repository">
     <button className="icon" aria-label="Close import" onClick={close}><X /></button>
-    <h2><Github size={22} />Import repository</h2>
-    <p>Explore a public GitHub snapshot. CodeCity reads C# source locally without running the project or installing its packages.</p>
+    <h2><Github size={22} />Import from GitHub</h2>
+    <p>Paste a public repository or pull request URL. CodeCity reads source locally without running the project or installing its packages.</p>
     <form onSubmit={e => { e.preventDefault(); if (!progress) void submit() }}>
       <fieldset disabled={!!progress}>
-        <label>GitHub repository URL<input autoFocus required type="url" value={url}
-          placeholder="https://github.com/owner/repository" onChange={e => {
+        <label>GitHub repository URL or pull request<input autoFocus required type="url" value={url}
+          placeholder="https://github.com/owner/repo/pull/123" onChange={e => {
             setUrl(e.target.value); setChoices(undefined); setError('')
           }} /></label>
-        {!choices && <button type="button" className="example" onClick={() => {
+        {pull && <small>Compare the common ancestor with the PR head, pinned by commit SHA.</small>}
+        {!choices && !pull && <button type="button" className="example" onClick={() => {
           setUrl('https://github.com/dotnet-architecture/eShopOnWeb'); setError('')
         }}>Try dotnet-architecture/eShopOnWeb</button>}
         {choices && <>
@@ -76,7 +83,7 @@ export function ImportDialog({ close, onLoad, current, sample }: {
       <footer>
         {current !== sample && !progress && <button type="button" onClick={() => onLoad(sample)}>Open sample</button>}
         {progress ? <button type="button" className="primary" onClick={close}>Cancel import</button>
-          : <button className="primary" type="submit">{choices ? 'Analyze snapshot' : 'Load branches'}<ArrowRight size={16} /></button>}
+          : <button className="primary" type="submit">{pull ? 'Review pull request' : choices ? 'Analyze snapshot' : 'Load branches'}<ArrowRight size={16} /></button>}
       </footer>
     </form>
   </dialog>

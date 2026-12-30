@@ -5,10 +5,11 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
-const output = resolve('public/fixture')
+const assets = process.argv[2] ?? 'public'
+const output = resolve(assets, 'fixture')
 const analyzer = resolve('../src/CodeCity.Analyzer/bin/Debug/net10.0/CodeCity.Analyzer.dll')
-const files = JSON.parse(readFileSync('public/analysis.json', 'utf8')).sources
-files['StoreApi.csproj'] = readFileSync('../samples/StoreApi/StoreApi.csproj', 'utf8')
+const files = JSON.parse(readFileSync(join(assets, 'analysis.json'), 'utf8')).sources
+files['StoreApi.csproj'] = readFileSync(process.argv[3] ?? '../samples/StoreApi/StoreApi.csproj', 'utf8')
 for (const path in files) files[path] = files[path].replaceAll('\r\n', '\n')
 const temporary = realpathSync(tmpdir())
 const root = mkdtempSync(join(temporary, 'codecity-fixture-'))
@@ -32,7 +33,7 @@ function edit(file, oldText, replacement) {
 }
 
 try {
-  git(['init', '--quiet', '--bare', '--template='])
+  git(['init', '--quiet', '--bare', '--object-format=sha1', '--template='])
   files['Services/LegacySearch.cs'] = `namespace StoreApi.Services;
 
 public static class LegacySearch

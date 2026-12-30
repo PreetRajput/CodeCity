@@ -5,9 +5,14 @@ import { parts } from './compare'
 export interface Line { file: string; number: number; text: string }
 export type Row = { left?: Line; right?: Line; same: boolean }
 
-function lines(graph: Graph, item?: CodeClass, limit = 50000) {
+type Target = CodeClass | string
+
+function lines(graph: Graph, item?: Target, limit = 50000) {
   const result: Line[] = []
-  for (const part of parts(graph, item)) {
+  const sections = typeof item === 'string'
+    ? [{ file: item, line: 1, text: graph.sources![item].replace(/\r\n?/g, '\n') }]
+    : parts(graph, item)
+  for (const part of sections) {
     const section = part.text.split('\n', limit - result.length + 1)
     if (section.length + result.length > limit) return
     section.forEach((text, i) => result.push({ file: part.file, number: part.line + i, text }))
@@ -15,7 +20,7 @@ function lines(graph: Graph, item?: CodeClass, limit = 50000) {
   return result
 }
 
-export function lineDiff(before: Graph, after: Graph, a?: CodeClass, b?: CodeClass) {
+export function lineDiff(before: Graph, after: Graph, a?: Target, b?: Target) {
   const left = lines(before, a), right = left && lines(after, b, 50000 - left.length)
   if (!left || !right) return { rows: [], added: 0, removed: 0, limited: true }
   const edits = diffArrays(left.map(l => l.text), right.map(l => l.text), { timeout: 80, maxEditLength: 1200 })

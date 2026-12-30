@@ -75,11 +75,15 @@ export class SnapshotCache {
 }
 
 export const snapshots = new SnapshotCache()
+// Provenance belongs to the loader, never to fields in local analysis.json.
+export const publicGraphs = new WeakSet<Graph>()
+export const fixtureGraphs = new WeakSet<Graph>()
+const pinnedGraphs = new WeakSet<Graph>()
 export const fixture = 'local:StoreApi'
 export const repoUrl = (name: string) => 'https://github.com/' + name
 
 async function local<T>(file: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch('/fixture/' + file + '.json', { signal, cache: 'no-store' })
+  const response = await fetch(import.meta.env.BASE_URL + 'fixture/' + file + '.json', { signal, cache: 'no-store' })
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
     throw new Error('Run npm run analyze to generate the StoreApi Git fixture, then reload.')
   return response.json()
@@ -96,11 +100,26 @@ export async function analyze(url: string, branch: string, revision: Revision, s
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Enter a full 40-character commit SHA.')
   const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url.trim())
   const cached = match && snapshots.get(match[1], sha)
-  if (cached && cached.graph.repository?.branch === branch) return { graph: cached.graph, revision }
+  if (cached && !pinnedGraphs.has(cached.graph) && cached.graph.repository?.branch === branch)
+    return { graph: cached.graph, revision }
   const data = await request<Analysis>({ action: 'analyze', url, branch, commit: sha }, signal, progress)
   if (data.repository?.commit !== sha) throw new Error('The returned snapshot does not match the selected revision.')
   const snapshot = { graph: indexGraph(data), revision }
+  publicGraphs.add(snapshot.graph)
   snapshots.put(data.repository.name, snapshot, JSON.stringify(data).length * 2)
+  return snapshot
+}
+
+export async function pinned(name: string, revision: Revision, signal: AbortSignal, progress: Progress) {
+  const cached = snapshots.get(name, revision.sha)
+  if (cached && publicGraphs.has(cached.graph)) return { graph: cached.graph, revision }
+  const data = await request<Analysis>({ action: 'pin', url: repoUrl(name), commit: revision.sha }, signal, progress)
+  if (data.repository?.name.toLowerCase() !== name.toLowerCase() || data.repository.commit !== revision.sha)
+    throw new Error('The returned snapshot does not match the pinned repository and revision.')
+  const snapshot = { graph: indexGraph(data), revision }
+  pinnedGraphs.add(snapshot.graph)
+  publicGraphs.add(snapshot.graph)
+  snapshots.put(name, snapshot, JSON.stringify(data).length * 2)
   return snapshot
 }
 
@@ -109,10 +128,18 @@ export async function resolveSnapshot(current: Graph, revision: Revision, signal
   if (repo?.commit === revision.sha) return { graph: current, revision }
   const cached = snapshots.get(repo?.name ?? fixture, revision.sha)
   if (cached) return { graph: cached.graph, revision }
+  if (repo && pinnedGraphs.has(current)) return pinned(repo.name, revision, signal, progress)
   if (repo) return analyze(repoUrl(repo.name), repo.branch, revision, signal, progress)
+  return fixtureSnapshot(revision, signal)
+}
+
+export async function fixtureSnapshot(revision: Revision, signal: AbortSignal) {
+  const cached = snapshots.get(fixture, revision.sha)
+  if (cached) return cached
   if (!/^[a-f0-9]{40}$/.test(revision.sha)) throw new Error('Invalid fixture revision.')
   const data = await local<Analysis>(revision.sha, signal)
   const snapshot = { graph: indexGraph(data), revision }
+  fixtureGraphs.add(snapshot.graph)
   snapshots.put(fixture, snapshot, JSON.stringify(data).length * 2)
   return snapshot
 }
