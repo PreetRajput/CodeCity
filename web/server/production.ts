@@ -28,7 +28,7 @@ const handleImport = importHandler(worker, origin, integer('CODECITY_WORKERS', 1
 const handleAsk = assistantHandler(origin)
 const files: Record<string, string> = {
   '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json',
-  '.woff2': 'font/woff2', '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain',
 }
 const published = /^\/(?:index\.html|analysis\.json|mark\.svg|fixture\/(?:history|[a-f0-9]{40})\.json|assets\/[a-zA-Z0-9_-]+\.(?:js|css|woff2))$/
 
@@ -64,7 +64,7 @@ const server = createServer({ requestTimeout: 15000, headersTimeout: 10000, maxH
     return
   }
   const path = url === '/' ? '/index.html' : url
-  if (!published.test(path)) { res.writeHead(404).end(); return }
+  if (path !== '/licenses.txt' && !published.test(path)) { res.writeHead(404).end(); return }
   const file = join(dist, path)
   const info = statSync(file, { throwIfNoEntry: false })
   if (!info?.isFile()) { res.writeHead(404).end(); return }
