@@ -30,8 +30,20 @@ public sealed partial class GitHubImport(HttpClient http)
 
     public async Task<object> Run(ImportRequest request, Action<string> progress, CancellationToken token)
     {
+        if (request.Action == "pull") return await ReadPull(request.Url, progress, token);
         var name = ParseUrl(request.Url ?? "");
         var api = $"https://api.github.com/repos/{name}";
+        if (request.Action == "pin")
+        {
+            // A PR branch can disappear after merge. The archive must always be
+            // addressed by an exact commit, independently of moving branch names.
+            var commit = CommitId(request.Commit);
+            progress("Checking public repository access");
+            var info = await Json(api, token);
+            if (info.GetProperty("private").GetBoolean())
+                throw new InvalidDataException("Only public GitHub repositories are supported.");
+            return await Snapshot(new(name, "pinned", commit), progress, token);
+        }
         if (request.Action == "branches")
         {
             if (request.Page is < 1 or > 100) throw new ArgumentException("Invalid branch page.");
@@ -82,12 +94,18 @@ public sealed partial class GitHubImport(HttpClient http)
                 throw new InvalidDataException("The commit is not on the selected branch. Check the SHA or reload branches.");
         }
 
+        return await Snapshot(new(name, request.Branch, sha), progress, token);
+    }
+
+    private async Task<Analysis> Snapshot(Repository repository, Action<string> progress, CancellationToken token)
+    {
         progress("Downloading the pinned archive");
-        using var zip = await Download($"https://codeload.github.com/{name}/zip/{sha}", SourceArchive.MaxDownload, token);
+        using var zip = await Download($"https://codeload.github.com/{repository.Name}/zip/{repository.Commit}",
+            SourceArchive.MaxDownload, token);
         progress("Checking archive and indexing projects");
         var files = SourceArchive.Read(zip, token);
         progress("Resolving C# symbols and calls");
-        return SourceAnalyzer.AnalyzeRepository(new(name, request.Branch, sha), files, token, progress);
+        return SourceAnalyzer.AnalyzeRepository(repository, files, token, progress);
     }
 
     private async Task<JsonElement> Json(string uri, CancellationToken token)
@@ -99,7 +117,7 @@ public sealed partial class GitHubImport(HttpClient http)
     private async Task<MemoryStream> Download(string uri, int limit, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.UserAgent.ParseAdd("CodeCity/0.3");
+        request.Headers.UserAgent.ParseAdd("CodeCity/0.5");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (!response.IsSuccessStatusCode)
             throw new InvalidDataException(response.StatusCode switch
