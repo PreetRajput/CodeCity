@@ -57,9 +57,21 @@ test('cancels a question and recovers without leaking previous replies', async (
   await page.goto('/')
   await page.getByLabel('Ask CodeCity').click()
   const panel = page.getByLabel('CodeCity assistant')
+  await expect(panel.getByText('Demo', { exact: true })).toBeVisible()
+  // Hold only this question in flight so a fast mock cannot finish before Stop.
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/__codecity/ask', async route => {
+    await held
+    await route.abort()
+  }, { times: 1 })
+  const pending = page.waitForRequest('**/__codecity/ask')
   await panel.getByText('How is this project organized?').click()
-  await panel.getByLabel('Stop response').click()
-  await expect(panel.getByRole('alert')).toContainText('Stopped')
+  try {
+    await pending
+    await panel.getByLabel('Stop response').click()
+    await expect(panel.getByRole('alert')).toContainText('Stopped')
+  } finally { release() }
   await panel.getByLabel('Ask about code').fill('Where is authentication configured?')
   await panel.getByLabel('Send question').click()
   await expect(panel.getByText(/no recognized authentication/i)).toBeVisible()

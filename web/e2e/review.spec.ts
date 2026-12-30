@@ -52,7 +52,9 @@ test('review the offline Git history, isolate changes and inspect the exact diff
   await expect(diff).toContainText('class LegacySearch')
   await page.keyboard.press('Escape')
   await button('Choose revisions').click()
-  await rows.nth(1).getByText('After').click()
+  // Cached rows appear before the full history arrives, so select the actual edit.
+  await rows.filter({ hasText: 'Exclude empty orders' }).getByText('After').click()
+  await expect(page.getByLabel('After SHA')).toHaveValue(/^c2937fc/)
   await button('Compare revisions').click()
   await expect(dashboard.locator('.endpoint')).toHaveCount(1)
   await expect(path).toContainText('FindById')
