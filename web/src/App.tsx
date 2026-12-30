@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleHelp, FolderClosed, Github, PanelLeft, X } from 'lucide-react'
+import { CircleHelp, FolderClosed, Github, History, PanelLeft, X } from 'lucide-react'
 import { allFilters, indexGraph, scope, trace, type CodeClass, type Endpoint, type Graph, type Method } from './graph'
 import { layout } from './city/layout'
 import { City } from './city/City'
@@ -7,6 +7,8 @@ import { Explorer } from './Explorer'
 import { Inspector } from './Inspector'
 import { RequestPath } from './RequestPath'
 import { ImportDialog } from './ImportDialog'
+import { HistoryDialog, type Pair } from './review/HistoryDialog'
+import { Review } from './review/Review'
 import { Overview } from './Overview'
 
 function diagnosticCount(graph: Graph) {
@@ -37,6 +39,8 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
   const [filters, setFilters] = useState(allFilters)
   const visible = useMemo(() => scope(graph, filters), [graph, filters])
   const city = useMemo(() => layout(visible), [visible])
+  const [pair, setPair] = useState<Pair>()
+  const [history, setHistory] = useState(false)
   const [importing, setImporting] = useState(false)
   const [active, setActive] = useState<Endpoint | undefined>(() =>
     graph.endpoints.find(e => e.verb === 'GET' && e.route === '/api/orders/{id}') ??
@@ -81,7 +85,16 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const dialog = history && <HistoryDialog graph={graph} previous={pair} close={() => setHistory(false)}
+    review={next => { setPair(next); setHistory(false) }} />
+  if (pair) return <>
+    <Review key={pair.map(s => s.revision.sha).join(':')} pair={pair} choose={() => setHistory(true)}
+      paused={history} exit={() => setPair(undefined)} />
+    {dialog}
+  </>
+
   return <main>
+    {dialog}
     <header className="top">
       <h1><img src="/mark.svg" alt="" />CodeCity</h1><div className="separator" />
       <span className="project" title={graph.repository ? graph.project + ' · ' + graph.repository.branch + ' · ' + graph.repository.commit : graph.project}>
@@ -91,6 +104,8 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
       }} />
       <button className={'status' + (graph.diagnostics.length ? ' warning' : '')} onClick={() => setHelp(true)}>
         <i />{graph.diagnostics.length ? diagnosticCount(graph) + ' diagnostics' : 'Analysis complete'}</button>
+      <button className="time-button" aria-label="Git Time Machine" title="Git Time Machine"
+        onClick={() => { setPlaying(false); setHistory(true) }}><History size={17} /><span>Time Machine</span></button>
       <button className="import-button" aria-label="Import repository" onClick={() => { setPlaying(false); setImporting(true) }}>
         <Github size={16} />Import<span> repository</span></button>
       <button className="guide" onClick={() => setHelp(true)} aria-label="City guide"><CircleHelp size={17} /><span>Guide</span></button>
@@ -101,7 +116,7 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
       <div className="viewport">
         <button className="toggle icon floating" aria-label="Toggle explorer" aria-pressed={sidebar}
           title="Toggle explorer" onClick={() => setSidebar(!sidebar)}><PanelLeft /></button>
-        <City layout={city} path={selected ? undefined : path} paused={importing || help} cursor={cursor} selected={selected}
+        <City layout={city} path={selected ? undefined : path} paused={importing || help || history} cursor={cursor} selected={selected}
           neighbors={selected && graph.neighbors.get(selected.id)} onSelect={selectClass} />
         {!visible.classes.size && <button className="empty-map floating" onClick={() => setFilters(allFilters)}>No matching classes · Reset filters</button>}
         {selected && <Inspector key={selected.id + (method?.id ?? '')} graph={graph} item={selected} focus={method}

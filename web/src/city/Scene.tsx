@@ -33,8 +33,8 @@ function CameraRig({ layout, labels, control }: SceneProps) {
     const fit = Math.min(size.width * 0.92 / layout.span, size.height * 0.92 / (layout.span * 0.49 + 6.8))
     const center = new THREE.Vector3(0, 2.15, 0)
     const start = new THREE.Vector3(28, 24, 28).multiplyScalar(Math.max(1, layout.span / 28)).add(center)
-    if (lastLayout.current !== layout) {
-      lastLayout.current = layout
+    if (lastLayout.current !== (layout.plan ?? layout)) {
+      lastLayout.current = layout.plan ?? layout
       controls.target.copy(center)
       camera.position.copy(start)
       camera.zoom = fit
@@ -218,10 +218,47 @@ function Highlight({ b, selected }: { b: Building; selected: boolean }) {
   </group>
 }
 
+function CityMesh({ layout }: { layout: Layout }) {
+  const { invalidate } = useThree()
+  const plan = layout.plan ?? layout
+  const { geometry, ranges } = useMemo(() => buildCity(plan), [plan])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const initial = useMemo(() => plan === layout ? undefined : geometry.attributes.position.array.slice(), [geometry, plan])
+  const motion = useRef<{ id: string; start: number; end: number; from: number; to: number }[]>([])
+  const scales = useRef(new Map<string, number>())
+  const elapsed = useRef(0)
+  useLayoutEffect(() => {
+    if (!initial) return
+    motion.current = []
+    for (const [id, [start, end]] of ranges) {
+      const lot = plan.buildings.get(id)!
+      const to = (layout.buildings.get(id)?.height ?? 0) / lot.height
+      const from = scales.current.get(id) ?? 1
+      if (from !== to) motion.current.push({ id, start, end, from, to })
+    }
+    elapsed.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0
+    invalidate()
+  }, [layout, plan, ranges, initial, invalidate])
+  useFrame((_, delta) => {
+    if (!initial || !motion.current.length) return
+    elapsed.current = Math.min(1, elapsed.current + Math.min(delta, 0.05) * 2)
+    const t = THREE.MathUtils.smoothstep(elapsed.current, 0, 1)
+    const position = geometry.attributes.position
+    for (const { id, start, end, from, to } of motion.current) {
+      const scale = THREE.MathUtils.lerp(from, to, t)
+      scales.current.set(id, scale)
+      for (let i = start; i < end; i++)
+        position.setY(i, scale > 0 ? initial[i * 3 + 1] * scale : -1)
+    }
+    position.needsUpdate = true
+    if (t === 1) motion.current = []
+    else invalidate()
+  })
+  return <mesh geometry={geometry}><meshBasicMaterial vertexColors /></mesh>
+}
+
 export function Scene(props: SceneProps) {
   const { layout, path, hovered, selected, cursor, neighbors } = props
-  const geometry = useMemo(() => buildCity(layout), [layout])
-  useEffect(() => () => geometry.dispose(), [geometry])
   const building = (owner: CodeClass) => layout.buildings.get(owner.id)
   const route = path?.steps.slice(0, cursor === undefined ? undefined : cursor + 1)
     .map(s => building(s.owner)!) ?? []
@@ -237,7 +274,7 @@ export function Scene(props: SceneProps) {
   return <>
     <CameraRig {...props} />
     <Grid />
-    <mesh geometry={geometry}><meshBasicMaterial vertexColors /></mesh>
+    <CityMesh layout={layout} />
     {!!layout.buildings.size && <Picking {...props} />}
     {[...highlights].map(b => b && <Highlight key={b.owner.id} b={b}
       selected={hovered === b.owner || selected === b.owner || (cursor !== undefined && b === route[cursor])} />)}

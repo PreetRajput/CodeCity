@@ -8,6 +8,8 @@ public sealed record ImportRequest(string Action, string Url, string? Branch = n
 public sealed record Branch(string Name, string Sha);
 public sealed record Repository(string Name, string Branch, string Commit);
 public sealed record BranchList(string DefaultBranch, Branch[] Branches, bool More);
+public sealed record Revision(string Sha, string Message, string Author, DateTimeOffset Date);
+public sealed record History(Revision[] Commits, bool More);
 
 public sealed partial class GitHubImport(HttpClient http)
 {
@@ -45,14 +47,31 @@ public sealed partial class GitHubImport(HttpClient http)
             return new BranchList(info.GetProperty("default_branch").GetString()!, branches, branches.Length == 100);
         }
 
-        if (request.Action != "analyze" || string.IsNullOrWhiteSpace(request.Branch) ||
+        if (request.Action is not ("analyze" or "history") || string.IsNullOrWhiteSpace(request.Branch) ||
             request.Branch.Length > 255 || request.Branch.Contains("..") || request.Branch.Any(char.IsControl))
             throw new ArgumentException("Choose a branch first.");
         if (!ShaPattern().IsMatch(request.Commit ?? ""))
             throw new ArgumentException("Enter the full 40-character commit SHA.");
 
-        progress("Verifying branch and commit");
         var sha = request.Commit!.ToLowerInvariant();
+        if (request.Action == "history")
+        {
+            if (request.Page < 1) throw new ArgumentException("Invalid commit page.");
+            progress("Reading commit history");
+            // Anchor every page at the imported commit, even if the branch advances.
+            var list = await Json($"{api}/commits?sha={sha}&per_page=30&page={request.Page}", token);
+            var commits = list.EnumerateArray().Select(item =>
+            {
+                var commit = item.GetProperty("commit");
+                var author = commit.GetProperty("author");
+                if (author.ValueKind == JsonValueKind.Null) author = commit.GetProperty("committer");
+                return new Revision(item.GetProperty("sha").GetString()!, commit.GetProperty("message").GetString()!,
+                    author.GetProperty("name").GetString()!, author.GetProperty("date").GetDateTimeOffset());
+            }).ToArray();
+            return new History(commits, commits.Length == 30);
+        }
+
+        progress("Verifying branch and commit");
         var branch = await Json($"{api}/branches/{Uri.EscapeDataString(request.Branch)}", token);
         var head = branch.GetProperty("commit").GetProperty("sha").GetString()!;
         if (head != sha)
@@ -80,7 +99,7 @@ public sealed partial class GitHubImport(HttpClient http)
     private async Task<MemoryStream> Download(string uri, int limit, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.UserAgent.ParseAdd("CodeCity/0.2");
+        request.Headers.UserAgent.ParseAdd("CodeCity/0.3");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (!response.IsSuccessStatusCode)
             throw new InvalidDataException(response.StatusCode switch

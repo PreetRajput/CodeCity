@@ -65,7 +65,7 @@ public static class SourceAnalyzer
             token.ThrowIfCancellationRequested();
             var controller = ControllerRoutes.IsController(type);
             var methods = new List<CodeMethod>();
-            var dependencies = Dependencies(models, type, ids, classes.Keys);
+            var (dependencies, references) = Dependencies(models, type, ids, classes.Keys);
             foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
             {
                 if (method.IsImplicitlyDeclared ||
@@ -77,7 +77,8 @@ public static class SourceAnalyzer
 
                 var body = method.PartialImplementationPart ?? method;
                 methods.Add(new(id, method.Name, method.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                    SourceLocation.At(body.Locations[0])));
+                    SourceLocation.At(body.Locations[0]), SourceRange.Of(body.DeclaringSyntaxReferences),
+                    references.TryGetValue(id, out var types) ? types.Order(StringComparer.Ordinal).ToArray() : []));
                 if (controller)
                     endpoints.AddRange(ControllerRoutes.Read(method, id, diagnostics));
 
@@ -95,7 +96,8 @@ public static class SourceAnalyzer
             buildings.Add(new(typeId, type.Name,
                 type.ContainingNamespace.IsGlobalNamespace ? "(global)" : type.ContainingNamespace.ToDisplayString(),
                 controller ? "controller" : "class", SourceLocation.At(type.Locations[0]),
-                methods, dependencies.Order(StringComparer.Ordinal).ToArray(), project));
+                methods, dependencies.Order(StringComparer.Ordinal).ToArray(), project,
+                SourceRange.Of(ClassParts(type)), Surface(type)));
         }
 
         if (diagnostics.Count > 100)
@@ -105,12 +107,32 @@ public static class SourceAnalyzer
             projects.Keys.Order(StringComparer.Ordinal).ToArray(), sources, repository);
     }
 
+    // With top-level statements, partial Program also refers to the compilation
+    // unit. That synthetic part spans unrelated declarations in the same file.
+    private static IEnumerable<SyntaxReference> ClassParts(INamedTypeSymbol type) =>
+        type.DeclaringSyntaxReferences.Where(r => r.GetSyntax() is TypeDeclarationSyntax);
+
+    // Separate fields, properties, constructors and type headers from ordinary methods.
+    // A changed method must not seed impact for every other method in the class.
+    private static string Surface(INamedTypeSymbol type)
+    {
+        var parts = ClassParts(type).Select(r => (TypeDeclarationSyntax)r.GetSyntax())
+            .Select(t => t.WithMembers(SyntaxFactory.List(t.Members.Where(m =>
+                m is not (MethodDeclarationSyntax or TypeDeclarationSyntax)))))
+            .Select(t => string.Join('\0', t.DescendantTokens().Select(token => token.Text)))
+            .Order(StringComparer.Ordinal);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(string.Join("\n", parts))));
+    }
+
     // Type references are dependencies, not evidence of an invocation.
-    private static HashSet<string> Dependencies(Dictionary<SyntaxTree, SemanticModel> models,
+    private static (HashSet<string>, Dictionary<string, HashSet<string>>) Dependencies(
+        Dictionary<SyntaxTree, SemanticModel> models,
         INamedTypeSymbol type, SymbolIds ids, ICollection<string> classes)
     {
         var dependencies = new HashSet<string>();
-        foreach (var part in type.DeclaringSyntaxReferences)
+        var references = new Dictionary<string, HashSet<string>>();
+        foreach (var part in ClassParts(type))
         {
             var model = models[part.SyntaxTree];
             var declaration = part.GetSyntax();
@@ -118,15 +140,27 @@ public static class SourceAnalyzer
                 .OfType<SimpleNameSyntax>();
             foreach (var name in names)
             {
-                if (model.GetSymbolInfo(name).Symbol is INamedTypeSymbol target &&
-                    !SymbolEqualityComparer.Default.Equals(type, target.OriginalDefinition))
+                var symbol = model.GetSymbolInfo(name).Symbol;
+                var target = symbol switch
                 {
-                    var id = ids.Type(target.OriginalDefinition);
-                    if (classes.Contains(id)) dependencies.Add(id);
+                    INamedTypeSymbol named => named,
+                    IPropertySymbol or IFieldSymbol => symbol.ContainingType,
+                    _ => null
+                };
+                if (target == null || !ids.IsProject(target)) continue;
+                var id = ids.Type(target.OriginalDefinition);
+                if (!classes.Contains(id)) continue;
+                if (!SymbolEqualityComparer.Default.Equals(type, target.OriginalDefinition) &&
+                    symbol is INamedTypeSymbol) dependencies.Add(id);
+                if (name.FirstAncestorOrSelf<MethodDeclarationSyntax>() is { } method &&
+                    model.GetDeclaredSymbol(method) is { } owner && ids.Method(owner) is { } methodId)
+                {
+                    if (!references.TryGetValue(methodId, out var targets)) references[methodId] = targets = [];
+                    targets.Add(id);
                 }
             }
         }
-        return dependencies;
+        return (dependencies, references);
     }
 }
 

@@ -50,10 +50,14 @@ export function RequestPath({ endpoint, paths, branch, truncated, outside, curso
         </button>
       </Fragment>)}
     </div>
-    {edge && <div className="evidence floating">
-      <button className="icon" aria-label="Close evidence" onClick={() => setEdge(undefined)}><X /></button>
-      <strong className={edge.confidence}>{edge.confidence} call</strong>
-      <p>{edge.evidence}</p><code>{source(edge.location)}</code>
-    </div>}
+    {edge && <CallEvidence edge={edge} close={() => setEdge(undefined)} />}
   </section>
+}
+
+export function CallEvidence({ edge, close }: { edge: Call; close(): void }) {
+  return <div className="evidence floating">
+    <button className="icon" aria-label="Close evidence" onClick={close}><X /></button>
+    <strong className={edge.confidence}>{edge.confidence} call</strong>
+    <p>{edge.evidence}</p><code>{source(edge.location)}</code>
+  </div>
 }
