@@ -32,8 +32,58 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => { server.close() })
 
+for (const width of [1440, 390]) {
+  test('first-time tour reaches the actual predicate and impact chain at ' + width + 'px', async ({ browser }) => {
+    test.setTimeout(120000)
+    const record = !!process.env.CODECITY_RECORD && width === 1440
+    const viewport = { width, height: width === 1440 ? 900 : 844 }
+    const page = await browser.newPage({ viewport, reducedMotion: record ? 'no-preference' : 'reduce',
+      recordVideo: record ? { dir: 'test-results/tour', size: viewport } : undefined })
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    const pause = () => record ? page.waitForTimeout(2000) : Promise.resolve()
+    const start = Date.now()
+    try {
+      await page.goto(origin + '/maps/city/')
+      await expect(page.locator('[data-building]')).toHaveCount(4)
+      await pause()
+      await page.getByRole('button', { name: 'Take a 2-minute tour' }).click()
+      const tour = page.getByLabel('StoreApi walkthrough')
+      for (let i = 1; i <= 4; i++) {
+        await expect(tour).toContainText(i + ' / 5')
+        await expect(page.locator('[data-building]')).toHaveCount(i)
+        await expect(page.getByTestId('city')).toBeVisible()
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+        if (i === 3 && process.env.CODECITY_TOUR_SHOTS)
+          await page.screenshot({ path: '../docs/tour-' + width + '.png' })
+        await pause()
+        await tour.getByText(i === 4 ? 'Review the change' : 'Next call').click()
+      }
+      await expect(tour).toContainText('5 / 5')
+      await expect(page.getByLabel('Impact explanation')).toContainText('/api/orders/{id}')
+      await pause()
+      await tour.getByText('Inspect SQL change').click()
+      await expect(page.getByLabel('Source comparison').locator('.edited')).toContainText('AND quantity > 0')
+      console.log('Tour to diff at ' + width + 'px took ' + (Date.now() - start) + 'ms with automated input')
+      await pause()
+      await page.getByLabel('Close diff').click()
+      await pause()
+      await page.getByLabel('Exit review').click()
+      await expect(page.getByText('Take a 2-minute tour')).toHaveCount(0)
+      await page.getByLabel('City guide').click()
+      await page.getByText('Start StoreApi tour').click()
+      await tour.getByLabel('End tour').click()
+      expect(errors).toEqual([])
+    } finally {
+      await page.close()
+      if (record) await page.video()!.saveAs('../docs/storeapi-tour.webm')
+    }
+  })
+}
+
 test('only the approved StoreApi source and the three known snapshots are published', () => {
-  expect(readdirSync('dist-demo').sort()).toEqual(['analysis.json', 'assets', 'fixture', 'index.html', 'mark.svg'])
+  expect(readdirSync('dist-demo').sort()).toEqual(['analysis.json', 'assets', 'fixture', 'index.html', 'licenses.txt', 'mark.svg'])
+  expect(readFileSync('dist-demo/licenses.txt', 'utf8')).toContain('Poimandres')
   expect(readdirSync('dist-demo/fixture').sort()).toEqual([
     '370a94c87dd9161180b61630973ce08cd23e1a4a.json',
     '62b395e0e8900886932aa4c40da7858fc725c2b3.json',

@@ -150,6 +150,10 @@ public sealed class ImportTests
     [InlineData("https://github.com/x/..")]
     [InlineData("https://github.com/x/y?token=test")]
     [InlineData("file:///example")]
+    [InlineData("https://github.com/example/store%2Fother")]
+    [InlineData("https://github.com/example/store#main")]
+    [InlineData("https://github.com:443/example/store")]
+    [InlineData("https://github.com/owner/store/../data")]
     public async Task RejectsNonRepositoryUrlsBeforeNetworkAccess(string url)
     {
         var handler = new GitHubStub();

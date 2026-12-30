@@ -14,15 +14,18 @@ import { DiffDialog } from './DiffDialog'
 import type { Delta } from './compare'
 import { AskButton, Assistant } from '../assistant/Assistant'
 import type { Reference } from '../assistant/evidence'
+import { TourCard } from '../Walkthrough'
 
 interface Props {
   session: Session
   paused: boolean
+  guided: boolean
+  finishTour(): void
   choose(): void
   exit(): void
 }
 
-export function Review({ session, paused, choose, exit }: Props) {
+export function Review({ session, paused, choose, exit, guided, finishTour }: Props) {
   const { pair, review, initial, pull } = session
   const [before, after] = pair
   const plan = useMemo(() => planCity(review), [review])
@@ -45,6 +48,7 @@ export function Review({ session, paused, choose, exit }: Props) {
   const path = useMemo(() => endpoint ? explain(impact, endpoint.methodId) : undefined, [impact, endpoint])
   const visible = path && path.steps.length <= 64 && path.steps.every(step => layout.buildings.has(step.owner.id))
   const item = selected ? review.classes.get(selected) : undefined
+  const lesson = guided && review.changed.find(c => c.owner.name === 'OrderRepository')
 
   function inspect(owner: CodeClass, reference?: Reference) {
     setFocus(undefined)
@@ -76,11 +80,11 @@ export function Review({ session, paused, choose, exit }: Props) {
       {pull ? <a className="revision-button" href={pullUrl(pull)} target="_blank" rel="noreferrer" title={pull.title}>
         #{pull.number} <code title={pull.mergeBase}>{short(pull.mergeBase)}</code><ArrowRight size={15} />
         <code title={pull.head}>{short(pull.head)}</code>
-      </a> : <button className="revision-button" onClick={choose} aria-label="Choose revisions">
+      </a> : <button className="revision-button" onClick={() => { finishTour(); choose() }} aria-label="Choose revisions">
         <code title={before.revision.message}>{short(before.revision.sha)}</code><ArrowRight size={15} />
         <code title={after.revision.message}>{short(after.revision.sha)}</code><span>Choose revisions</span>
       </button>}
-      <AskButton open={ask} toggle={() => setAsk(!ask)} />
+      <AskButton open={ask} toggle={() => { finishTour(); setAsk(!ask) }} />
       <Share session={session} selection={{ view, filter, active, selected }} />
       <button className="guide" aria-label="Exit review" onClick={exit}><ArrowLeft size={16} /><span>Exit review</span></button>
     </header>
@@ -106,11 +110,16 @@ export function Review({ session, paused, choose, exit }: Props) {
           }
           if (window.innerWidth <= 850) setAsk(false)
         }} />
-      {sidebar && !ask && <Dashboard review={review} pull={pull} active={active} inspect={inspect} inspectFile={setFile} trace={trace}
+      {lesson && <TourCard step={5} title="Check the changed query" close={finishTour}>
+        <p>The orange building is OrderRepository. Line 11 adds a quantity check. Follow the path below to see why the order lookup is worth retesting.</p>
+        <button className="primary" onClick={() => { inspect(lesson.owner); finishTour() }}>Inspect SQL change</button>
+        <button className="example" onClick={finishTour}>Explore the review</button>
+      </TourCard>}
+      {sidebar && !ask && !lesson && <Dashboard review={review} pull={pull} active={active} inspect={inspect} inspectFile={setFile} trace={trace}
         selected={selected} filter={filter} change={next => { setView('changes'); setFilter(next) }} />}
       <div className="viewport">
         <button className="toggle icon floating" aria-label="Toggle dashboard" aria-pressed={sidebar && !ask}
-          onClick={() => { setAsk(false); setSidebar(ask || !sidebar) }}><PanelLeft /></button>
+          onClick={() => { finishTour(); setAsk(false); setSidebar(guided || ask || !sidebar) }}><PanelLeft /></button>
         <div className="views floating">
           {(['before', 'changes', 'after'] as const).map(v => <button key={v} aria-pressed={view === v}
             onClick={() => { setView(v); setEdge(undefined) }}>{v === 'changes' && <GitCompareArrows size={15} />}{v}</button>)}

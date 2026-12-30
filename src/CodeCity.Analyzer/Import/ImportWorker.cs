@@ -19,7 +19,7 @@ internal static class ImportWorker
             var result = await new GitHubImport(client).Run(request,
                 progress => Write(new { progress }, json), timeout.Token);
             timeout.Token.ThrowIfCancellationRequested();
-            Write(new { result }, json);
+            WriteJsonLine(new { result }, json);
             return 0;
         }
         catch (Exception ex)
@@ -35,5 +35,14 @@ internal static class ImportWorker
             Write(new { error }, json);
             return 1;
         }
+    }
+
+    // Large graphs contain full source. Avoid a second snapshot-sized UTF-16 string.
+    internal static void WriteJsonLine(object message, JsonSerializerOptions json)
+    {
+        using var output = Console.OpenStandardOutput();
+        JsonSerializer.Serialize(output, message, json);
+        output.WriteByte((byte)'\n');
+        output.Flush();
     }
 }

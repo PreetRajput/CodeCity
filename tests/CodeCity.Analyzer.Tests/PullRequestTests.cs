@@ -66,6 +66,9 @@ public sealed class PullRequestTests
     [InlineData("https://github.com/example/../pull/42")]
     [InlineData("https://github.com/example/Store/issues/42")]
     [InlineData("https://github.com/example/Store/pull/42/../../x")]
+    [InlineData("https://github.com/example/Store/pull/2147483648")]
+    [InlineData("https://github.com/example/Store/pull/42#fragment")]
+    [InlineData("https://github.com/example/Store/pull/42%2Ffiles")]
     public async Task InvalidPullUrlsNeverReachGitHub(string url)
     {
         var handler = new GitHub();

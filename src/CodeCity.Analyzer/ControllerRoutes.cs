@@ -43,8 +43,10 @@ internal static class ControllerRoutes
             from suffix in Template(attribute) is { } value ? new[] { value } : Templates(action)
             where prefix != null || suffix != null
             select (verb, prefix, suffix);
+        var count = 0;
         foreach (var (verb, prefix, suffix) in selectors)
         {
+            if (++count > 10000) throw new InvalidDataException("Too many route combinations in one action.");
             var path = suffix != null && (suffix.StartsWith('/') || suffix.StartsWith("~/", StringComparison.Ordinal))
                 ? suffix.TrimStart('~')
                 : $"{prefix?.TrimStart('~').TrimEnd('/')}/{suffix}";

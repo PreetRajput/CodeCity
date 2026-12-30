@@ -30,7 +30,7 @@ Remove-Item Env:CODECITY_DEMO
 
 ## Configure a model
 
-Set process environment variables in the shell that starts CodeCity, then run `npm run dev` or `npm run preview` in `web`. Restart the server after changes. Provider selection and credentials stay in the local Vite middleware. Do not prefix these variables with `VITE_`, paste credentials into chat, or add secrets to source files. The browser shows the provider type. A static deployment without middleware has no assistant.
+Set process environment variables in the shell that starts CodeCity, then run `npm start` after the [production build](deployment.md) or `npm run dev` in `web`. Restart the server after changes. Provider configuration and credentials stay on the server. Do not prefix these variables with `VITE_`, paste credentials into chat, or add secrets to source files. The browser shows the provider type. The standalone demo includes only the deterministic in-browser assistant.
 
 Both adapters request streaming by default. Set `CODECITY_AI_STREAM` to `false` for a model that only accepts non-streaming requests. Answers appear as validated items become available.
 
@@ -57,7 +57,7 @@ $env:CODECITY_AI_MODEL='your-model-name'
 npm run dev
 ```
 
-Cloud mode sends the question, up to three short recent turns, repository and revision labels, and selected source excerpts and metadata to that provider. Only use it for code you are authorized to share. Some common credential assignments are masked, but arbitrary source may contain sensitive material. Use the mock or a local model when source must stay on the machine. Set `CODECITY_AI_PROVIDER` to `mock` and restart to restore the offline demo.
+Cloud mode requires explicit consent each time you open the panel. It sends the question, up to three short recent turns, repository and revision labels, selected source excerpts, file references and metadata to that provider. Only use it for code you are authorized to share. Some common credential assignments are masked, but arbitrary source may contain sensitive material. Use the mock or a local model when source must stay on the machine. Set `CODECITY_AI_PROVIDER` to `mock` and restart to restore the offline demo.
 
 ## Evidence and safety boundaries
 

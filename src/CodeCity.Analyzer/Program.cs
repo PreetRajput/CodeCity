@@ -3,10 +3,15 @@ using CodeCity.Analyzer;
 using CodeCity.Analyzer.Import;
 
 if (args is ["--import"]) return await ImportWorker.Run();
+if (args is ["--health"])
+{
+    Console.WriteLine("ready");
+    return 0;
+}
 
 // Only the offline test fixture uses this path. It streams a Git archive into
 // the same source reader and analyzer as public imports, without checking it out.
-if (args is ["--fixture"])
+if (args is ["--fixture"] or ["--benchmark"])
 {
     using var zip = new MemoryStream();
     using var input = Console.OpenStandardInput();
@@ -20,8 +25,9 @@ if (args is ["--fixture"])
     zip.Position = 0;
     var files = SourceArchive.Read(zip, default);
     var snapshot = SourceAnalyzer.AnalyzeRepository(new("StoreApi", "fixture", ""), files);
-    Console.WriteLine(JsonSerializer.Serialize(snapshot with { Repository = null },
-        new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    ImportWorker.WriteJsonLine(snapshot with { Repository = null }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    if (args[0] == "--benchmark")
+        Console.Error.WriteLine(System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64);
     return 0;
 }
 
