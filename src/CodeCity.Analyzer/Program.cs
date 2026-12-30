@@ -4,6 +4,27 @@ using CodeCity.Analyzer.Import;
 
 if (args is ["--import"]) return await ImportWorker.Run();
 
+// Only the offline test fixture uses this path. It streams a Git archive into
+// the same source reader and analyzer as public imports, without checking it out.
+if (args is ["--fixture"])
+{
+    using var zip = new MemoryStream();
+    using var input = Console.OpenStandardInput();
+    var buffer = new byte[65536];
+    int read;
+    while ((read = input.Read(buffer)) != 0)
+    {
+        if (zip.Length + read > SourceArchive.MaxDownload) throw new InvalidDataException("Fixture too large.");
+        zip.Write(buffer, 0, read);
+    }
+    zip.Position = 0;
+    var files = SourceArchive.Read(zip, default);
+    var snapshot = SourceAnalyzer.AnalyzeRepository(new("StoreApi", "fixture", ""), files);
+    Console.WriteLine(JsonSerializer.Serialize(snapshot with { Repository = null },
+        new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    return 0;
+}
+
 if (args.Length != 2 || !Path.GetExtension(args[1]).Equals(".json", StringComparison.OrdinalIgnoreCase))
 {
     Console.Error.WriteLine("Usage: CodeCity.Analyzer <project.csproj> <output.json>");

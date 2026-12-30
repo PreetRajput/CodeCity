@@ -51,6 +51,60 @@ public sealed class ImportTests
     };
 
     [Fact]
+    public async Task HistoryIsPagedAndPinnedWithoutDownloadingCode()
+    {
+        var handler = new GitHubStub();
+        using var http = new HttpClient(handler);
+        var history = Assert.IsType<History>(await new GitHubImport(http).Run(
+            new("history", Url, "main", Sha, 2), _ => { }, default));
+        var commit = Assert.Single(history.Commits);
+        Assert.Equal(Head, commit.Sha);
+        Assert.Equal("Fixture Author", commit.Author);
+        Assert.Equal("Subject\n\nDetails", commit.Message);
+        Assert.Equal(DateTimeOffset.Parse("2025-02-03T12:00:00Z"), commit.Date);
+        Assert.False(history.More);
+        Assert.Equal($"https://api.github.com/repos/example/Store/commits?sha={Sha}&per_page=30&page=2",
+            Assert.Single(handler.Requests));
+    }
+
+    [Fact]
+    public void TopLevelStatementsAreNotASecondDeclarationOfPartialProgram()
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["App.csproj"] = "<Project />",
+            ["Program.cs"] = "System.Console.WriteLine(1);\npublic partial class Program {}\nclass Other {}"
+        };
+        var snapshot = SourceAnalyzer.AnalyzeRepository(Repo, files);
+        var program = snapshot.Classes.Single(c => c.Name == "Program");
+        var range = Assert.Single(program.Declarations);
+        Assert.Equal("public partial class Program {}", files[range.File][range.Start..range.End]);
+        Assert.Equal(2, range.Line);
+    }
+
+    [Fact]
+    public void SourceRangesIsolateSharedFilesAndPreservePartialDeclarations()
+    {
+        var files = new Dictionary<string, string>
+        {
+            ["App.csproj"] = "<Project />",
+            ["Shared.cs"] = "// 🌆\r\npublic partial class A { public int Read() => 1; }\r\npublic class B {}",
+            ["Part.cs"] = "public partial class A { public int Size { get; set; } }"
+        };
+        var snapshot = SourceAnalyzer.AnalyzeRepository(Repo, files);
+        var a = snapshot.Classes.Single(c => c.Name == "A");
+        Assert.Equal(2, a.Declarations.Length);
+        var range = Assert.Single(a.Methods).Declarations.Single();
+        Assert.Equal("public int Read() => 1;", files[range.File][range.Start..range.End]);
+        Assert.Equal(2, range.Line);
+        files["Shared.cs"] = files["Shared.cs"].Replace("=> 1", "=> 2");
+        var updated = SourceAnalyzer.AnalyzeRepository(Repo, files);
+        Assert.Equal(a.Surface, updated.Classes.Single(c => c.Name == "A").Surface);
+        files["Part.cs"] = files["Part.cs"].Replace("Size", "Count");
+        Assert.NotEqual(a.Surface, SourceAnalyzer.AnalyzeRepository(Repo, files).Classes.Single(c => c.Name == "A").Surface);
+    }
+
+    [Fact]
     public void SeparatesProjectsAndPreservesSourceAndResolutionAcrossExplicitReferences()
     {
         var graph = SourceAnalyzer.AnalyzeRepository(Repo, Files);
@@ -194,6 +248,10 @@ public sealed class ImportTests
             HttpContent content = request.RequestUri.AbsolutePath switch
             {
                 "/repos/example/Store" => new StringContent("""{"private":false,"default_branch":"main"}"""),
+                "/repos/example/Store/commits" => new StringContent("""
+                    [{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","commit":{"message":"Subject\n\nDetails",
+                      "author":{"name":"Fixture Author","date":"2025-02-03T12:00:00Z"}}}]
+                    """),
                 "/repos/example/Store/branches" => new StringContent($"[{{\"name\":\"main\",\"commit\":{{\"sha\":\"{Head}\"}}}}]"),
                 "/repos/example/Store/branches/main" => new StringContent($"{{\"commit\":{{\"sha\":\"{Head}\"}}}}"),
                 var path when path.Contains("/compare/") => new StringContent($"{{\"merge_base_commit\":{{\"sha\":\"{Sha}\"}}}}"),

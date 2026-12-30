@@ -10,6 +10,7 @@ dist/
 *.user
 *.log
 web/public/analysis.json
+web/public/fixture/
 web/test-results/
 web/playwright-report/
 .local/

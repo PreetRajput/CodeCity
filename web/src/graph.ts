@@ -1,5 +1,10 @@
 export interface Location { file: string; line: number }
-export interface Method { id: string; name: string; signature: string; location: Location }
+export interface SourceRange extends Location { start: number; end: number }
+export interface Method {
+  id: string; name: string; signature: string; location: Location
+  declarations?: SourceRange[]
+  references?: string[]
+}
 export interface CodeClass {
   id: string
   name: string
@@ -9,6 +14,8 @@ export interface CodeClass {
   methods: Method[]
   dependencies: string[]
   project?: string
+  declarations?: SourceRange[]
+  surface?: string
 }
 export interface Call {
   from: string
