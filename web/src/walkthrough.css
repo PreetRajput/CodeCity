@@ -1,0 +1,51 @@
+.tour-invite { position: absolute; top: 19px; right: 19px; z-index: 3; display: flex; align-items: center; border-color: #286477 }
+.tour-invite button, .tour header { font-size: 12px; font-weight: 600; gap: 8px; color: var(--cyan); padding: 10px }
+.tour-invite button:last-child { color: #9eb1cc; padding-left: 0 }
+.tour-invite button:hover, .tour header button:hover { color: #fff }
+.tour { background: #0e1726; border-right: 1px solid var(--line); width: var(--bar); flex-shrink: 0; padding: 22px 18px; overflow: auto }
+.tour header { padding: 0; display: flex; align-items: center }
+.tour header button { margin-left: auto; padding: 5px; color: #b7c7de }
+.tour-track { display: flex; gap: 5px; margin: 12px 0 27px }
+.tour-track i { flex: 1; height: 3px; background: #243853; border-radius: 2px }
+.tour-track .seen { background: var(--cyan) }
+.tour h2 { font-size: 19px; line-height: 1.3; letter-spacing: -.5px }
+.tour p { line-height: 1.6; margin: 10px 0 18px; font-size: 13px; color: #c1cee4 }
+.tour p[role=alert] { color: #ffb5be }
+.tour nav button { width: 100%; padding: 13px 9px; margin: 6px 0; gap: 10px; text-align: left; border-radius: 8px; border: 1px solid transparent; font-size: 12px }
+.tour nav button:hover { background: #17253b }
+.tour nav [aria-current] { border-color: #277793; background: #113043 }
+.tour nav b { font: 600 12px var(--mono); color: var(--cyan) }
+.tour nav small { margin-left: auto; font-size: 10px }
+.tour nav code { display: block; margin-top: 4px; color: #aebdd8 }
+.tour .primary { margin-top: 20px; width: 100%; justify-content: center; gap: 8px }
+.tour .example { margin: 15px auto }
+.restore > svg { color: var(--cyan) }
+@media (max-width: 850px) {
+  .workspace:has(> .tour) { flex-direction: column }
+  .tour { width: 100%; border: 0; border-bottom: 1px solid var(--line); padding: 10px 14px; max-height: 35% }
+  .tour nav, .tour-track { display: none }
+  .tour h2 { margin-top: 5px; font-size: 16px }
+  .tour p { margin: 5px 0; font-size: 12px; line-height: 1.4 }
+  .tour .primary { margin-top: 5px; min-height: 34px; padding: 8px }
+  .tour .example { margin: 6px auto }
+  .tour-invite { top: 64px; right: auto; left: 12px }
+  .viewport:has(.tour-invite) .map-hint { display: none }
+  .workspace:has(> .tour) .views { display: none }
+}
+@media (max-width: 470px) {
+  .top .metrics .filter-button { font-size: 0; gap: 0 }
+  .top .import-button { font-size: 11px; gap: 4px }
+  .top .import-button svg { display: none }
+  .top h1 { font-size: 14px }
+  .review .top .revision-button { font-size: 11px }
+  .review .top .guide { padding: 5px }
+  .review .top .ask-toggle, .review .top .share { padding: 6px }
+}
+@media (max-width: 370px) {
+  .top h1 { font-size: 0 }
+  .top .metrics { gap: 0 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .restore > svg, .tour .primary:disabled svg { animation: tour-spin 1.2s linear infinite }
+  @keyframes tour-spin { to { transform: rotate(360deg) } }
+}
