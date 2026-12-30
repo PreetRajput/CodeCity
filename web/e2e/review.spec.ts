@@ -69,9 +69,11 @@ test('keeps the same camera and class position through animated snapshot switche
   await page.goto('/')
   await page.getByLabel('Git Time Machine').click()
   await page.getByRole('button', { name: 'Compare revisions' }).click()
-  const pin = page.locator('[data-building="OrdersController"]')
+  // The sample also has this pin while the two snapshots are loading.
+  const pin = page.locator('.review [data-building="OrdersController"]')
   await expect(pin).toBeVisible()
   const position = await pin.boundingBox()
+  expect(position).not.toBeNull()
   const views = page.locator('.views')
   await views.getByText('before').click()
   await expect(page.getByLabel('Impact explanation').locator('.side')).toContainText('before')

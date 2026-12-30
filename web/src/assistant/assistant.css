@@ -1,0 +1,74 @@
+.ask-toggle {
+  border: 1px solid #534780; color: #d1c2ff; background: #241f42; border-radius: 7px;
+  padding: 8px 11px; gap: 6px; font-size: 12px; font-weight: 610
+}
+.ask-toggle:hover, .ask-toggle[aria-pressed=true] { background: #382961; border-color: #9377ee; color: #efeaff }
+.review .ask-toggle { margin-left: auto }
+.review .ask-toggle + .guide { margin-left: 0 }
+.assistant { width: clamp(346px, 26.7vw, 424px); color: #dce6f9; background: #0e1522 }
+.assistant-title, .ai-scope, .composer label, .cite, .walk-controls { display: flex; align-items: center }
+.assistant-title { padding: 13px 12px 3px 19px }
+.assistant-title h2 { font-size: 16px; font-weight: 630; margin-right: auto; letter-spacing: -.3px }
+.assistant .assistant-title h2 svg, .welcome button svg { color: #b698ff }
+.assistant-title .icon svg { width: 16px }
+.assistant .icon:disabled { opacity: .38; background: none }
+.ai-scope { padding: 0 19px 14px; gap: 12px; border-bottom: 1px solid var(--line) }
+.ai-scope span { color: #9eafc9; font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ai-scope b { margin-left: auto; text-transform: capitalize; color: #cebcff; background: #2d274b;
+  border-radius: 5px; padding: 3px 7px; font-size: 11px; font-weight: 560 }
+.ai-note { color: #ffcd91; font-size: 12px; margin: 10px 17px 0; line-height: 1.45 }
+.conversation { flex: 1; overflow: auto; padding: 14px 17px 6px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere }
+.welcome h3 { margin: 14px 0 8px; font-size: 16px; font-weight: 600 }
+.welcome p { color: #a4b5ce; margin-bottom: 18px }
+.welcome button { width: 100%; justify-content: space-between; margin: 9px 0; padding: 11px 12px; background: #151f30;
+  border: 1px solid #2c3a51; border-radius: 9px; font-size: 12px; line-height: 1.55; text-align: left }
+.welcome button:hover { border-color: #7860b9; background: #211e3c }
+.conversation article { margin: 0 0 20px }
+.question { margin-left: auto; padding: 10px 13px; max-width: 91%; width: fit-content; color: #e5deff;
+  background: #2a234a; border: 1px solid #4a3d74; border-radius: 12px 12px 2px 12px; font-weight: 520 }
+.conversation article h3 { color: var(--cyan); font-size: 11px; font-weight: 620; letter-spacing: .7px;
+  text-transform: uppercase; margin: 18px 0 7px }
+.conversation article h3.potential { color: #ffbc6f }
+.answer { margin-bottom: 13px; font-size: 12.5px; color: #d4def0 }
+.answer p { white-space: pre-line }
+.answer pre { white-space: pre-wrap; background: #080e18; font: 11px/1.6 var(--mono); padding: 8px; border-radius: 6px }
+.cite { margin: 6px 0 0; width: fit-content; max-width: 100%; border: 1px solid #2d405a;
+  background: #141f30; border-radius: 6px }
+.cite button { color: #a7cffa; gap: 6px; padding: 5px 7px; font: 10.8px/1.4 var(--mono); min-width: 0; text-align: left }
+.cite button span { min-width: 0; overflow-wrap: anywhere }
+.cite button + button { border-left: 1px solid #2e4059; flex-shrink: 0 }
+.cite button:hover { color: white; background: #22344f }
+.walk-controls { margin-top: 7px; gap: 4px; flex-wrap: wrap; color: #a6b6ce; font-size: 11px }
+.walk-controls .play { margin-right: auto }
+.walk-controls small { width: 100%; font: 11px var(--mono) }
+.thinking { color: #c4b4fe }
+.assistant [role=alert] { color: #ffbd9d; margin-top: 12px }
+.composer { border-top: 1px solid var(--line); padding: 13px 15px; flex-shrink: 0 }
+.composer label { align-items: flex-end; gap: 7px; padding: 10px; background: #0a111d; border: 1px solid #394962; border-radius: 10px }
+.composer label:focus-within { border-color: #a690fa }
+.composer textarea { border: none; background: transparent; width: 100%; color: white; resize: none;
+  font-family: inherit; font-size: 13px; line-height: 1.45; outline: none }
+.composer textarea::placeholder { color: #94a6c1 }
+.composer .icon { background: #bfaaff; color: #151129; width: 30px; height: 30px }
+.assistant .composer .icon:disabled { color: #c1cce1; background: #32415d }
+.composer small { color: #96a9c5; display: block; margin-top: 9px; font-size: 10.6px }
+.file-dialog { width: min(820px, 94%); overflow-wrap: anywhere }
+.file-dialog a { color: var(--cyan) }
+.file-dialog .source-scroll { max-height: 60vh; margin-top: 14px }
+.diff-row.cited { outline: 1px solid var(--cyan); outline-offset: -1px }
+@media (max-width: 1510px) {
+  .top .time-button span, .top .import-button span { display: none }
+  .top .time-button { padding: 8px }
+}
+@media (max-width: 1300px) {
+  .top .status { display: none }
+}
+@media (max-width: 850px) {
+  .assistant { width: min(390px, 95vw) }
+  .ask-toggle span { display: none }
+  .ask-toggle { padding: 7px }
+}
+@media (max-width: 420px) {
+  main:not(.review) .top .guide, .review .top h1 { font-size: 0; gap: 0 }
+  main:not(.review) .top h1 { font-size: 0; gap: 0 }
+}

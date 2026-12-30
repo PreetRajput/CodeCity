@@ -11,9 +11,10 @@ export default defineConfig({
     reducedMotion: 'reduce',
     viewport: { width: 1440, height: 900 },
     channel: process.platform === 'win32' ? 'chrome' : undefined,
-    launchOptions: { args: ['--use-angle=swiftshader'] },
+    launchOptions: { args: ['--use-angle=swiftshader'], slowMo: process.env.CODECITY_DEMO ? 650 : 0 },
   },
   webServer: {
+    env: { CODECITY_AI_PROVIDER: 'mock' },
     command: 'npm run dev -- --port 5178 --strictPort',
     url: baseURL,
     reuseExistingServer: false,

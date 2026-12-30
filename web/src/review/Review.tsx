@@ -9,6 +9,8 @@ import { cityView, planCity, type Filter, type View } from './map'
 import { short, type Pair } from './HistoryDialog'
 import { Dashboard } from './Dashboard'
 import { DiffDialog } from './DiffDialog'
+import { AskButton, Assistant } from '../assistant/Assistant'
+import type { Reference } from '../assistant/evidence'
 
 interface Props {
   pair: Pair
@@ -26,6 +28,9 @@ export function Review({ pair, paused, choose, exit }: Props) {
   const [sidebar, setSidebar] = useState(window.innerWidth > 850)
   const [selected, setSelected] = useState<string>()
   const [diff, setDiff] = useState(false)
+  const [ask, setAsk] = useState(false)
+  const [at, setAt] = useState<Reference>()
+  const [focus, setFocus] = useState<{ id: string; method?: string }>()
   const [edge, setEdge] = useState<Call>()
   const [active, setActive] = useState(() => review.endpoints.keys().next().value)
   const layout = useMemo(() => cityView(plan, review, view, filter), [plan, review, view, filter])
@@ -38,6 +43,8 @@ export function Review({ pair, paused, choose, exit }: Props) {
   const item = selected ? review.classes.get(selected) : undefined
 
   function inspect(owner: CodeClass) {
+    setFocus(undefined)
+    setAt(undefined)
     setEdge(undefined)
     if (!layout.buildings.has(owner.id)) {
       setFilter('all')
@@ -49,6 +56,7 @@ export function Review({ pair, paused, choose, exit }: Props) {
   }
 
   function trace(key: string) {
+    setFocus(undefined)
     setEdge(undefined)
     setActive(key)
     setSelected(undefined)
@@ -65,19 +73,41 @@ export function Review({ pair, paused, choose, exit }: Props) {
         <code title={before.revision.message}>{short(before.revision.sha)}</code><ArrowRight size={15} />
         <code title={after.revision.message}>{short(after.revision.sha)}</code><span>Choose revisions</span>
       </button>
+      <AskButton open={ask} toggle={() => setAsk(!ask)} />
       <button className="guide" aria-label="Exit review" onClick={exit}><ArrowLeft size={16} /><span>Exit review</span></button>
     </header>
     <div className="workspace">
-      {sidebar && <Dashboard review={review} active={active} inspect={inspect} trace={trace}
+      <Assistant open={ask} close={() => setAsk(false)}
+        context={{ graph: review.after, selected: item?.owner, review, side: view === 'before' ? 'before' : 'after',
+          revisions: pair.map(s => s.revision.sha).join(' → ') }}
+        jump={({ owner, method, ref }, read) => {
+          setFilter('all')
+          setView(ref.side === 'before' ? 'before' : 'after')
+          setSelected(owner!.id)
+          setAt(ref)
+          setFocus({ id: owner!.id, method: method?.name })
+          setDiff(read)
+          if (window.innerWidth <= 850) setAsk(false)
+        }} walk={({ path, tour }, index) => {
+          trace(tour.endpoint)
+          setView(tour.side === 'before' ? 'before' : 'after')
+          const step = index === undefined ? undefined : path.steps[index]
+          if (step) {
+            setSelected(step.owner.id)
+            setFocus({ id: step.owner.id, method: step.method.name })
+          }
+          if (window.innerWidth <= 850) setAsk(false)
+        }} />
+      {sidebar && !ask && <Dashboard review={review} active={active} inspect={inspect} trace={trace}
         selected={selected} filter={filter} change={next => { setView('changes'); setFilter(next) }} />}
       <div className="viewport">
-        <button className="toggle icon floating" aria-label="Toggle dashboard" aria-pressed={sidebar}
-          onClick={() => setSidebar(!sidebar)}><PanelLeft /></button>
+        <button className="toggle icon floating" aria-label="Toggle dashboard" aria-pressed={sidebar && !ask}
+          onClick={() => { setAsk(false); setSidebar(ask || !sidebar) }}><PanelLeft /></button>
         <div className="views floating">
           {(['before', 'changes', 'after'] as const).map(v => <button key={v} aria-pressed={view === v}
             onClick={() => { setView(v); setEdge(undefined) }}>{v === 'changes' && <GitCompareArrows size={15} />}{v}</button>)}
         </div>
-        <City layout={layout} paused={paused || diff} path={visible ? path : undefined}
+        <City layout={layout} paused={paused || diff} focus={focus} path={visible ? path : undefined}
           selected={selected ? layout.buildings.get(selected)?.owner : undefined} onSelect={inspect} />
         {!layout.buildings.size && <button className="empty-map floating" onClick={() => setFilter('all')}>No visible buildings · Reset filters</button>}
         <section className="path impact" aria-label="Impact explanation">
@@ -107,6 +137,6 @@ export function Review({ pair, paused, choose, exit }: Props) {
         </section>
       </div>
     </div>
-    {diff && item && <DiffDialog pair={pair} item={item} close={() => setDiff(false)} />}
+    {diff && item && <DiffDialog pair={pair} item={item} at={at} close={() => setDiff(false)} />}
   </main>
 }
