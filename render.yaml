@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: codecity-preetrajput
+    runtime: docker
+    plan: free
+    branch: deploy-render
+    autoDeployTrigger: off
+    healthCheckPath: /readyz
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: CODECITY_AI_PROVIDER
+        value: mock

@@ -1,0 +1,9 @@
+**
+!web/
+!web/dist/
+!web/dist/**
+!web/server-dist/
+!web/server-dist/**
+!web/dist-demo/
+!web/dist-demo/**
+!start.mjs
