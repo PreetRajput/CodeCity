@@ -17,6 +17,14 @@ npm run dev
 
 Open the loopback URL printed by Vite, normally [http://127.0.0.1:5173](http://127.0.0.1:5173). Use the numeric loopback address. No database, API key or service account is required. `npm run analyze` builds CodeCity's trusted analyzer and generates `web/public/analysis.json` for StoreApi. Run it again after updating the analyzer or sample. It also builds a temporary bare Git repository from the bundled sample, analyzes its three commits into `web/public/fixture/`, and removes the temporary repository. Both generated outputs are ignored by Git.
 
+## Ask CodeCity
+
+Open **Ask** in the city or comparison toolbar. Try **Walk me through GET /api/orders/{id}**, then click **Show path** and use the step arrows. Each citation opens a line in the selected snapshot. The focus icon moves the camera to its building. In **Time Machine**, compare the oldest and newest StoreApi commits and ask **What changed between these commits?**
+
+The deterministic demo runs without keys. A configured model selects evidence, quotes and walkthroughs from a bounded set of facts. CodeCity renders those facts and validates the source and graph references locally. See the [assistant demo, provider setup and limitations](docs/assistant.md) for local Ollama and cloud instructions.
+
+![Ask CodeCity showing the real StoreApi order lookup](docs/assistant-walkthrough.png)
+
 ## Import a public repository
 
 1. Click **Import repository** and paste an HTTPS URL such as `https://github.com/dotnet-architecture/eShopOnWeb`.
@@ -77,6 +85,7 @@ Drag to orbit, right-drag to pan and scroll to zoom. Use **Reset camera** to res
 | [Import worker](src/CodeCity.Analyzer/Import) | Reads a public GitHub archive in memory and creates one Roslyn compilation per project. Project-qualified IDs distinguish like-named symbols. |
 | [Vite bridge](web/server/import.ts) | Runs only the fixed CodeCity worker, streams progress and stops it on cancellation or timeout. Available with the local dev and preview servers. A static copy of the frontend cannot import repositories. |
 | [Graph](web/src/graph.ts) | Indexes classes and methods by symbol ID. Starting from an endpoint method, follows calls only, keeps sibling branches separate and stops at cycles. |
+| [Assistant](web/src/assistant) and [provider service](web/server/providers.ts) | Retrieve relevant evidence locally, stream a model's selections and resolve navigation against the current graph. |
 | [Revision review](web/src/review) | Loads commit metadata, caches analyzed snapshots, computes per-revision impact paths and displays class diffs on a shared city plan. |
 | [City](web/src/city) | Maps each namespace to a district and each class to a building. The React Three Fiber scene batches static geometry and projects labels through an orthographic camera. |
 | [Explorer and inspector](web/src) | Present the same snapshot as searchable lists, class details and a clickable path with source evidence. |
@@ -114,7 +123,8 @@ npm run test:e2e
 ```
 
 - [xUnit](tests/CodeCity.Analyzer.Tests) checks exact routes, method symbols, overloads, call sites, DI evidence, unresolved symbols source-only analysis using execution markers, pinned commit metadata, partial declarations and source spans.
-- [Vitest](web/src/graph.test.ts) checks branch isolation, recursion, search, graph validation and placement. [Comparison tests](web/src/review/review.test.ts) use the three generated Git snapshots to check classifications, source lines, exact call sites, unaffected routes, stable placement and cache eviction.
+- [Vitest](web/src/graph.test.ts) checks branch isolation, recursion, search, graph validation and placement. [Comparison tests](web/src/review/review.test.ts) use the three generated Git snapshots to check classifications, source lines, exact call sites, unaffected routes, stable placement and cache eviction. [Assistant tests](web/src/assistant) check retrieval, scope, citations, provider streams, errors, cancellation, limits and action validation.
+- [Assistant demo](web/e2e/assistant.spec.ts) uses the mock provider even when a cloud model is configured. The optional live Ollama test is described in the [assistant guide](docs/assistant.md).
 - [Playwright](web/e2e/city.spec.ts) exercises the generated snapshot in a real browser, including a raycast against a 3D building. [Review tests](web/e2e/review.spec.ts) compare fixture revisions, filter the scene and check the diff and evidence. The opt-in [live test](web/e2e/repository.spec.ts) also compares two public eShopOnWeb revisions.
 
 ## Scope and limitations
