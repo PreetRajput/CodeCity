@@ -1,0 +1,29 @@
+.top .share { font-size: 12px; font-weight: 620; border-radius: 7px; padding: 9px 12px; gap: 7px; background: #73e4fa; color: #07182a }
+.share:hover { background: #a4f1ff }
+a.revision-button { display: flex; gap: 9px; align-items: center; text-decoration: none; color: #cfddf3 }
+.pull-summary { margin: 16px 16px 14px; min-height: 70px; max-height: min(30vh, 225px); overflow: auto; overflow-wrap: anywhere }
+.pull-summary a { display: flex; align-items: center; gap: 6px; font-weight: 550; color: var(--cyan); text-decoration: none; font-size: 12px }
+.pull-summary a:hover { text-decoration: underline }
+.dashboard .pull-summary h2 { padding: 10px 0 5px; line-height: 1.38; font-size: 16px }
+.pull-summary small { font-size: 12px; color: #b0c0d9 }
+.dashboard .pull-summary details { margin: 2px 0 0 }
+.dashboard .pull-summary summary { color: var(--cyan); padding: 5px 0 }
+.pull-summary p { white-space: pre-wrap }
+.pull-summary code { display: block; margin-top: 7px; font-size: 11px; color: #bccee9 }
+.dashboard .list { min-height: 60px }
+.share-dialog .primary { margin-top: 17px }
+.share-dialog h2 svg { color: var(--cyan) }
+.restore { display: grid; place-content: center; justify-items: center; gap: 14px; min-height: 100dvh }
+.restore p { max-width: 540px; overflow-wrap: anywhere }
+.restore [role=alert] { color: #ffc6c9 }
+.restore button { color: #07182a }
+@media (max-width: 940px) {
+  .share span, .revision-button span { display: none }
+  .top .share { padding: 8px }
+}
+@media (max-width: 500px) {
+  .review .top h1 { display: none }
+  .review .top { gap: 5px }
+  .review .revision-button { gap: 4px; padding: 7px 4px }
+  .review .top .share, .review .top .ask-toggle { padding: 6px }
+}

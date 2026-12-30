@@ -57,7 +57,7 @@ test('review the offline Git history, isolate changes and inspect the exact diff
   await expect(dashboard.locator('.endpoint')).toHaveCount(1)
   await expect(path).toContainText('FindById')
   await dashboard.getByText('Dependent classes and methods').click()
-  await expect(dashboard.locator('details')).toContainText('OrderService.GetById')
+  await expect(dashboard.locator('details').filter({ hasText: 'Dependent classes and methods' })).toContainText('OrderService.GetById')
   expect(snapshots).toHaveLength(3)
   await button('Exit review').click()
   await expect(page.locator('[data-building="OrdersController"]')).toBeVisible()

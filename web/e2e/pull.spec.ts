@@ -1,0 +1,81 @@
+import { expect, test, type Page } from '@playwright/test'
+
+test('rejects invalid PR URLs without replacing the current city', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Import repository').click()
+  await page.getByLabel('GitHub repository URL').fill('https://github.com/example/store/pull/0')
+  await page.getByText('Review pull request').click()
+  await expect(page.getByRole('alert')).toContainText('public URL')
+  await page.getByLabel('Close import').click()
+  await expect(page.locator('[data-building="OrdersController"]')).toBeVisible()
+})
+
+test('reviews public fork eShopOnWeb #827 from the merge base and opens its pinned link in a clean browser', async ({ page, browser }) => {
+  test.skip(!process.env.CODECITY_LIVE, 'Requires anonymous public GitHub access')
+  test.setTimeout(630000)
+  const url = 'https://github.com/dotnet-architecture/eShopOnWeb/pull/827'
+  const base = 'a72dd775eebe9898d2ef5acc97f7667c2cca0ed7'
+  const head = 'ebd07fd8a81e94048aae4bbae018a40b279a6843'
+  const verify = async (p: Page) => {
+    const dashboard = p.getByLabel('Review dashboard')
+    await expect(p.getByRole('alert').or(dashboard)).toBeVisible({ timeout: 295000 })
+    await expect(dashboard).toBeVisible()
+    const summary = dashboard.locator('.pull-summary')
+    await expect(summary).toContainText('Fix/issue 826 support cross thread minimal api')
+    await expect(summary).toContainText('@michelcedric')
+    await expect(summary.getByRole('link')).toHaveAttribute('href', url)
+    await expect(p.locator('.revision-button')).toContainText(base.slice(0, 7))
+    await expect(p.locator('.revision-button')).toContainText(head.slice(0, 7))
+    await expect(p.locator('.review .district').first()).toBeVisible()
+    await expect(dashboard.locator('.review-group').first().locator('.row').first()).toBeVisible()
+  }
+  await page.goto('/')
+  await page.getByLabel('Import repository').click()
+  await page.getByLabel('GitHub repository URL').fill(url)
+  await page.getByText('Review pull request').click()
+  await verify(page)
+  await page.getByText('PR description').click()
+  await expect(page.locator('.pull-summary')).toContainText('Add integration test on parallel call.')
+  await page.getByText('PR description').click()
+  const classes = page.locator('.review-group').first()
+  await classes.getByRole('button', { name: /CatalogBrandListEndpoint/ }).click()
+  const diff = page.getByLabel('Source comparison')
+  await expect(diff.locator('.diff-head a').first()).toHaveAttribute('href', new RegExp(base))
+  await expect(diff.locator('.diff-head a').last()).toHaveAttribute('href', new RegExp('michelcedric/eShopOnWeb/blob/' + head))
+  await expect(diff.locator('.edited').filter({ hasText: 'return await HandleAsync(catalogBrandRepository);' })).toBeVisible()
+  if (process.env.CODECITY_SCREENSHOT) await page.screenshot({ path: '../docs/pr-diff.png' })
+  await page.getByLabel('Close diff').click()
+  if (process.env.CODECITY_SCREENSHOT) await page.screenshot({ path: '../docs/public-pr.png' })
+  await page.getByLabel('Share Review').click()
+  const link = await page.getByLabel('Review link').inputValue()
+  expect(link).toContain('pr=827')
+  expect(link).toContain('from=' + base)
+  expect(link).toContain('to=' + head)
+  expect(link).not.toContain('.cs')
+  const fresh = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  try {
+    await fresh.goto(link)
+    await verify(fresh)
+    await expect(fresh.locator('.review-group').first().locator('[aria-pressed=true]')).toContainText('CatalogBrandListEndpoint')
+  } finally { await fresh.close() }
+})
+
+test('eShopOnWeb #932 uses the common ancestor and exposes top-level edits with no class changes', async ({ page }) => {
+  test.skip(!process.env.CODECITY_LIVE, 'Requires anonymous public GitHub access')
+  test.setTimeout(320000)
+  await page.goto('/')
+  await page.getByLabel('Import repository').click()
+  await page.getByLabel('GitHub repository URL').fill('https://github.com/dotnet-architecture/eShopOnWeb/pull/932')
+  await page.getByText('Review pull request').click()
+  const dashboard = page.getByLabel('Review dashboard')
+  await expect(page.getByRole('alert').or(dashboard)).toBeVisible({ timeout: 295000 })
+  await expect(dashboard).toBeVisible()
+  // The base branch tip at this PR is 14ce6c8, distinct from the common ancestor.
+  await expect(page.locator('.revision-button code').first()).toHaveAttribute('title', '50d3ca55fdd79fdc0f7cd4076e3e1107953886a0')
+  await expect(page.locator('.revision-button code').last()).toHaveAttribute('title', '6443eac1be46ba474ffc26a21a0548661e3b9845')
+  await expect(dashboard.locator('.review-group').first().locator('.row')).toHaveCount(0)
+  await dashboard.getByRole('button', { name: /src\/Web\/Program.cs/ }).click()
+  const diff = page.getByLabel('Source comparison')
+  await expect(diff.locator('.edited').first()).toBeVisible()
+  await expect(diff.locator('.diff-head a').last()).toHaveAttribute('href', /zedy-wj\/eShopOnWeb\/blob\/6443eac/)
+})

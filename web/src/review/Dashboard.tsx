@@ -1,16 +1,21 @@
 import { useState, type ReactNode } from 'react'
-import { Box, GitPullRequest, Link2, Network, Route } from 'lucide-react'
+import { Box, FileCode2, GitPullRequest, Link2, Network, Route } from 'lucide-react'
 import type { CodeClass } from '../graph'
-import type { Comparison } from './compare'
+import type { Comparison, Delta } from './compare'
+import type { Reference } from '../assistant/evidence'
 import type { Filter } from './map'
+import { PullSummary } from './ReviewTools'
+import type { Pull } from './pull'
 
 interface Props {
   review: Comparison
+  pull?: Pull
   filter: Filter
   selected?: string
   active?: string
   change(filter: Filter): void
-  inspect(owner: CodeClass): void
+  inspect(owner: CodeClass, at?: Reference): void
+  inspectFile(file: Delta<string>): void
   trace(key: string): void
 }
 
@@ -31,14 +36,14 @@ function Group<T>({ title, items, render, Icon }: {
   </section>
 }
 
-export function Dashboard({ review, filter, selected, active, change, inspect, trace }: Props) {
+export function Dashboard({ review, pull, filter, selected, active, change, inspect, inspectFile, trace }: Props) {
   const [side, setSide] = useState<'before' | 'after'>('after')
   const graph = side === 'before' ? review.base : review.head
   const dependents = [...graph.classes].filter(id => review.classes.get(id)!.status === 'unchanged')
   const methods = [...graph.causes].filter(([, cause]) => cause.next || cause.reference)
   const diagnostics = [...review.before.diagnostics, ...review.after.diagnostics]
   return <aside className="explorer dashboard" aria-label="Review dashboard">
-    <h2><GitPullRequest size={18} />Change review</h2>
+    {pull ? <PullSummary pull={pull} /> : <h2><GitPullRequest size={18} />Change review</h2>}
     <div className="change-counts">
       {(['added', 'removed', 'modified'] as const).map(status =>
         <button key={status} className={status} aria-pressed={filter === status}
@@ -59,6 +64,15 @@ export function Dashboard({ review, filter, selected, active, change, inspect, t
         <button className="row" key={c.id} title={c.id} aria-pressed={selected === c.id} onClick={() => inspect(c.owner)}>
           <span className={'dot ' + c.status} />{c.owner.name}<small className={c.status}>{c.status}</small>
         </button>} />
+      <details><summary>Changed methods ({review.changed.reduce((count, c) => count + c.methods.length, 0)})</summary>
+      <Group Icon={Network} title="Method changes" items={review.changed.flatMap(c =>
+        c.methods.map(m => ({ change: c, method: (m.after ?? m.before)!, status: m.status })))} render={({ change, method, status }) =>
+        <button className="row" key={method.id} aria-label={'Inspect method ' + change.owner.name + '.' + method.name}
+          title={method.signature} onClick={() => inspect(change.owner, { ...method.location,
+            side: status === 'removed' ? 'before' : 'after', ownerId: change.id, methodId: method.id })}>
+          {change.owner.name}.{method.name}()<small className={status}>{status}</small>
+        </button>} />
+      </details>
       <Group Icon={Route} title="Potentially affected APIs" items={[...review.endpoints]} render={([key, e]) =>
         <button key={key} className="row endpoint" aria-pressed={key === active} title={e.methodId}
           onClick={() => trace(key)}><span className={'verb ' + e.verb}>{e.verb}</span>{e.route}
@@ -72,6 +86,10 @@ export function Dashboard({ review, filter, selected, active, change, inspect, t
           <span>{owner.name} → {target.owner.name}<small className={target.confidence}>{target.confidence}</small></span>
         </button>
       }} />
+      <Group Icon={FileCode2} title="Changed C# files" items={review.files} render={file =>
+        <button className="row" key={file.after ?? file.before} onClick={() => inspectFile(file)}>
+          <span>{file.after ?? file.before}</span><small className={file.status}>{file.status}</small>
+        </button>} />
       <details><summary>Dependent classes and methods</summary>
         <select aria-label="Dependents in revision" value={side} onChange={e => setSide(e.target.value as typeof side)}>
           <option value="before">Before</option><option value="after">After</option>

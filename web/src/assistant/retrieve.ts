@@ -16,7 +16,7 @@ const redact = (s: string) => s.replace(/\b(?:password|connectionstring|token|ap
 
 export function suggestions({ graph, review, endpoint, selected }: Context) {
   const api = endpoint ?? graph.endpoints[0]
-  if (review) return ['What changed between these commits?', 'Which endpoints could be affected?',
+  if (review) return ['What changed between these commits?', 'Which endpoints should I retest?', 'Which endpoints could be affected?',
     'Explain the dependency changes']
   return [api && 'Walk me through ' + route(api), selected && 'What depends on ' + selected.name + '?',
     'How is this project organized?', 'Where is authentication configured?'].filter((s): s is string => !!s)
@@ -73,21 +73,33 @@ export function retrieve(context: Context, question: string, recent: Prompt['rec
     const tour: Tour | undefined = path.steps.length > 64 ? undefined :
       { endpoint: endpointKey(e), methods: path.steps.map(s => s.method.id), side, branch }
     const inferred = path.steps.some(s => s.incoming?.confidence === 'inferred')
-    const label = reason ? route(e) + ' may be affected. ' + reason + '.\n' : route(e) + ' starts at '
+    const retest = /retest|test again|regression/i.test(question)
+    const suggestion = side === 'before' ? 'Check clients of the previous route ' : 'Consider retesting '
+    const label = reason ? (retest ? suggestion + route(e) : route(e) + ' may be affected') + '. ' + reason + '.\n' :
+      route(e) + ' starts at '
     add(reason ? 'Potential impact' : 'Static path', label + chain + (inferred ? ' (⇢ inferred)' : '') +
       (path.cycle ? ' · cycle' : ''), reference(first.owner, first.method, side), tour)
   }
 
   function changes() {
     if (!review) return
-    const onlyImpact = /affect|impact|risk|consequence/i.test(question) && !/change|diff|compare/i.test(question)
+    const onlyImpact = /affect|impact|risk|consequence|retest|regression/i.test(question) && !/change|diff|compare/i.test(question)
     const dependencies = /depend|link/.test(question.toLowerCase())
     const changes = review.changed
     if (!dependencies || !review.dependencies.length) {
       const total = (status: string) => changes.filter(c => c.status === status).length
       add('Observed', 'The comparison shows ' + total('added') + ' added, ' + total('removed') +
         ' removed and ' + total('modified') + ' modified classes. ' + review.dependencies.length +
-        ' directed class dependencies changed.')
+        ' directed class dependencies changed. The C# file count with edits is ' + review.files.length + '.')
+    }
+    if (!changes.length && !onlyImpact) for (const file of review.files.slice(0, 3)) {
+      const row = lineDiff(review.before, review.after, file.before, file.after).rows.find(r => !r.same)
+      const line = row?.right ?? row?.left
+      if (!line) continue
+      const detail = [row?.left && 'Before · ' + row.left.text.trim(), row?.right && 'After · ' + row.right.text.trim()]
+        .filter(Boolean).join('\n')
+      add('Observed', line.file + ' was ' + file.status + '. No indexed class changes were detected.\n' + detail,
+        { file: line.file, line: line.number, side: row?.right ? 'after' : 'before' })
     }
     if (dependencies) for (const { owner, link } of review.dependencies.slice(0, 6)) {
       const side = link.after ? 'after' : 'before'
