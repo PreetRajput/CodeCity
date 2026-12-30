@@ -50,8 +50,9 @@ test('compares the generated Git snapshots with separate observations, possible 
   const context = { graph: review.after, review }
   const answer = retrieve(context, 'What changed between these commits?')
   expect(answer.evidence[0].fact.text).toContain('1 added, 1 removed and 3 modified')
-  const change = answer.evidence.find(c => c.fact.text.includes('OrderRepository was modified'))!
+  const change = answer.evidence.find(c => c.ref?.file === 'Data/OrderRepository.cs')!
   expect(change.fact.kind).toBe('Observed')
+  expect(change.fact.text).toContain('OrderRepository.FindById()')
   expect(change.fact.excerpt).toContain('AND quantity > 0')
   expect(change.fact.text).toContain('quantity to be greater than 0')
   expect(locate(context, change.ref!)?.ref).toMatchObject({ side: 'after', line: 11 })
