@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleHelp, FolderClosed, Github, History, PanelLeft, X } from 'lucide-react'
+import { CircleHelp, Compass, FolderClosed, Github, History, LoaderCircle, PanelLeft, X } from 'lucide-react'
+import { TourInvite, Walkthrough } from './Walkthrough'
 import { allFilters, indexGraph, scope, trace, type CodeClass, type Endpoint, type Graph, type Method } from './graph'
 import { layout } from './city/layout'
 import { City } from './city/City'
@@ -19,12 +20,13 @@ function diagnosticCount(graph: Graph) {
   return graph.diagnostics.at(-1) === 'Additional diagnostics omitted.' ? '100+' : graph.diagnostics.length
 }
 
-function Guide({ graph, close }: { graph: Graph; close: () => void }) {
+function Guide({ graph, close, start }: { graph: Graph; close: () => void; start?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} onClose={close} aria-label="City guide">
     <button className="icon" aria-label="Close guide" onClick={close}><X /></button>
     <h2>City guide</h2>
+    {start && <button className="example" onClick={start}><Compass size={15} />Start StoreApi tour</button>}
     {staticDemo && <p>This static demo includes StoreApi, its three fixture commits, shared review links and the offline assistant.
       Importing GitHub repositories or PRs and using cloud or Ollama models requires the local CodeCity server.</p>}
     <p>Each district is a namespace. Buildings are classes. Height roughly reflects the number of declared methods. Click a building or path step to see source lines, methods and dependencies.</p>
@@ -60,6 +62,14 @@ function Workspace({ graph, sample, load, initial }: {
   const [playing, setPlaying] = useState(false)
   const [branch, setBranch] = useState(0)
   const [help, setHelp] = useState(false)
+  const [tour, setTour] = useState(false)
+  const order = useMemo(() => {
+    if (graph.repository || graph.project !== 'StoreApi') return
+    const route = graph.endpoints.find(e => e.verb === 'GET' && e.route === '/api/orders/{id}')
+    const steps = route && trace(graph, route).paths[0]?.steps
+    if (steps?.map(s => s.owner.name).join('/') === 'OrdersController/OrderService/OrderRepository/StoreDatabase' &&
+        steps[2].incoming?.confidence === 'inferred') return route
+  }, [graph])
   const [sidebar, setSidebar] = useState(() => window.innerWidth > 850)
   const [ask, setAsk] = useState(false)
   const [at, setAt] = useState<Reference>()
@@ -68,6 +78,7 @@ function Workspace({ graph, sample, load, initial }: {
   const path = paths[branch]
   const resetJourney = () => { setPlaying(false); setCursor(undefined) }
   const selectClass = (item: CodeClass, focus?: Method) => {
+    setTour(false)
     resetJourney()
     setAt(undefined)
     setFocus(undefined)
@@ -77,6 +88,7 @@ function Workspace({ graph, sample, load, initial }: {
     if (window.innerWidth <= 850) setSidebar(false)
   }
   const changeEndpoint = (endpoint?: Endpoint) => {
+    setTour(false)
     resetJourney()
     setFocus(undefined)
     setAt(undefined)
@@ -84,6 +96,20 @@ function Workspace({ graph, sample, load, initial }: {
     setBranch(0)
     setSelected(undefined)
     if (window.innerWidth <= 850) setSidebar(false)
+  }
+  function startTour() {
+    setHelp(false)
+    setAsk(false)
+    setFilters(allFilters)
+    changeEndpoint(order)
+    setTour(true)
+    setCursor(0)
+  }
+  function finishTour() {
+    if (!tour) return
+    setTour(false)
+    resetJourney()
+    setFocus(undefined)
   }
   useEffect(() => {
     if (!playing || cursor === undefined || !path) return
@@ -108,7 +134,8 @@ function Workspace({ graph, sample, load, initial }: {
     review={next => { clearShare(); setSession(comparison(next)); setHistory(false) }} />
   if (session) return <>
     <Review key={session.pair.map(s => s.revision.sha).join(':')} session={session} choose={() => setHistory(true)}
-      paused={history} exit={() => { if (initial) load(sample); else setSession(undefined) }} />
+      guided={tour} finishTour={finishTour}
+      paused={history} exit={() => { finishTour(); if (initial) load(sample); else setSession(undefined) }} />
     {dialog}
   </>
 
@@ -123,11 +150,11 @@ function Workspace({ graph, sample, load, initial }: {
       }} />
       <button className={'status' + (graph.diagnostics.length ? ' warning' : '')} onClick={() => setHelp(true)}>
         <i />{graph.diagnostics.length ? diagnosticCount(graph) + ' diagnostics' : 'Analysis complete'}</button>
-      <AskButton open={ask} toggle={() => setAsk(!ask)} />
+      <AskButton open={ask} toggle={() => { if (tour) finishTour(); setAsk(!ask) }} />
       <button className="time-button" aria-label="Git Time Machine" title="Git Time Machine"
-        onClick={() => { setPlaying(false); setHistory(true) }}><History size={17} /><span>Time Machine</span></button>
+        onClick={() => { if (tour) finishTour(); setPlaying(false); setHistory(true) }}><History size={17} /><span>Time Machine</span></button>
       {staticDemo ? <button className="import-button" onClick={() => setHelp(true)}>Static demo</button> :
-        <button className="import-button" aria-label="Import repository" onClick={() => { setPlaying(false); setImporting(true) }}>
+        <button className="import-button" aria-label="Import repository" onClick={() => { if (tour) finishTour(); setPlaying(false); setImporting(true) }}>
           <Github size={16} />Import<span> repository</span></button>}
       <button className="guide" onClick={() => setHelp(true)} aria-label="City guide"><CircleHelp size={17} /><span>Guide</span></button>
     </header>
@@ -147,11 +174,15 @@ function Workspace({ graph, sample, load, initial }: {
           if (step) setFocus({ id: step.owner.id, method: step.method.name })
           if (window.innerWidth <= 850) setAsk(false)
         }} />
-      {sidebar && !ask && <Explorer graph={graph} visible={visible} layout={city} active={active} selected={selected}
+      {tour && path && <Walkthrough path={path} index={cursor ?? 0}
+        move={i => { setPlaying(false); setCursor(i) }} close={finishTour} review={setSession} />}
+      {sidebar && !ask && !tour && <Explorer graph={graph} visible={visible} layout={city} active={active} selected={selected}
         onEndpoint={changeEndpoint} onSelect={selectClass} />}
       <div className="viewport">
-        <button className="toggle icon floating" aria-label="Toggle explorer" aria-pressed={sidebar && !ask}
-          title="Toggle explorer" onClick={() => { setAsk(false); setSidebar(ask || !sidebar) }}><PanelLeft /></button>
+        {order && !ask && !tour && !selected && cursor === undefined && active === order &&
+          <TourInvite start={startTour} />}
+        <button className="toggle icon floating" aria-label="Toggle explorer" aria-pressed={sidebar && !ask && !tour}
+          title="Toggle explorer" onClick={() => { if (tour) finishTour(); setAsk(false); setSidebar(tour || ask || !sidebar) }}><PanelLeft /></button>
         <City layout={city} focus={focus} path={selected ? undefined : path} paused={importing || help || history} cursor={cursor} selected={selected}
           neighbors={selected && graph.neighbors.get(selected.id)} onSelect={selectClass} />
         {!visible.classes.size && <button className="empty-map floating" onClick={() => setFilters(allFilters)}>No matching classes · Reset filters</button>}
@@ -169,7 +200,7 @@ function Workspace({ graph, sample, load, initial }: {
           onSelect={selectClass} clear={() => changeEndpoint()} />
       </div>
     </div>
-    {help && <Guide graph={graph} close={() => setHelp(false)} />}
+    {help && <Guide graph={graph} close={() => setHelp(false)} start={order ? startTour : undefined} />}
     {importing && <ImportDialog close={() => setImporting(false)} current={graph} sample={sample}
       onReview={next => { setImporting(false); setSession(next) }}
       onLoad={next => { setImporting(false); load(next) }} />}
@@ -218,8 +249,11 @@ export function App() {
       }).then(indexGraph).then(value => { setGraph(value); setSample(value) }).catch(err => setError(err.message))
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
-  if (error) return <div className="empty" role="alert">{error} Run <code>npm run analyze</code> in web and reload.</div>
-  if (!graph || !sample) return <div className="empty">Loading the city…</div>
+  if (error) return <div className="empty restore" role="alert">The city data could not load.
+    <p>{staticDemo ? 'Check the site address and demo files.' :
+      'Check the server build or run npm run analyze for local development.'}</p>
+    <button className="primary" onClick={() => window.location.reload()}>Retry</button></div>
+  if (!graph || !sample) return <div className="empty restore" role="status"><LoaderCircle />Loading the city…</div>
   const load = (next: Graph) => { clearShare(); setHash(''); setGraph(next); setRevision(r => r + 1) }
   if (hash.startsWith('#review')) return <SharedReview key={hash} hash={hash} sample={sample} load={load} cancel={() => load(sample)} />
   return <Workspace key={revision} graph={graph} sample={sample} load={load} />

@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 
 const assets = process.argv[2] ?? 'public'
 const output = resolve(assets, 'fixture')
-const analyzer = resolve('../src/CodeCity.Analyzer/bin/Debug/net10.0/CodeCity.Analyzer.dll')
+const analyzer = process.argv[4] ?? resolve('../src/CodeCity.Analyzer/bin/Debug/net10.0/CodeCity.Analyzer.dll')
 const files = JSON.parse(readFileSync(join(assets, 'analysis.json'), 'utf8')).sources
 files['StoreApi.csproj'] = readFileSync(process.argv[3] ?? '../samples/StoreApi/StoreApi.csproj', 'utf8')
 for (const path in files) files[path] = files[path].replaceAll('\r\n', '\n')

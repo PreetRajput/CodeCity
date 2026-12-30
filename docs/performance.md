@@ -26,3 +26,13 @@ Indexing and mesh generation run in Node using the application modules. Mesh tim
 - Reuse the received event length to budget imported graphs in the tab cache. This avoids a second serialization of the complete source. Keep the four-entry, estimated 64 MiB limit. The active pair and JavaScript overhead are separate. No cross-user source cache is introduced.
 - Write positions, normalized 16-bit colors and indices directly into typed arrays. Keep the batched draw call, original building geometry and existing large-city simplification. Dense scenes use 32-bit indices.
 - Default to one worker and reject excess imports promptly. Test memory and response times on the intended hardware before increasing concurrency. A PR comparison needs two analyses on a cold cache. The measurements exclude proxy, TLS and archive download time.
+
+## Repeatability
+
+A second updated run without a simultaneous application build produced these medians. The medium input showed the largest relative variation. The measured reductions in mesh bytes repeated on all three inputs.
+
+| Input | Worker ms | Peak MiB | Index ms | Mesh ms | Mesh MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| StoreApi | 4,287 | 203.77 | 1.07 | 10.80 | 2.11 |
+| eShopOnWeb | 16,868 | 256.79 | 12.00 | 5.13 | 0.88 |
+| Newtonsoft.Json | 56,934 | 539.70 | 180.91 | 23.23 | 5.37 |
