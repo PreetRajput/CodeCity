@@ -9,6 +9,7 @@ import type { Building, Layout, Point } from './layout'
 export type ViewAction = 'reset' | 'in' | 'out' | 'rotate'
 export interface SceneProps {
   layout: Layout
+  focus?: { id: string; method?: string }
   path?: Path
   selected?: CodeClass
   neighbors?: Neighbors
@@ -21,12 +22,13 @@ export interface SceneProps {
   control: RefObject<((action: ViewAction) => void) | null>
 }
 
-function CameraRig({ layout, labels, control }: SceneProps) {
+function CameraRig({ layout, labels, control, focus }: SceneProps) {
   const { camera, gl, size, invalidate } = useThree()
   const controls = useMemo(() => new OrbitControls(camera, gl.domElement), [camera, gl])
   const motion = useRef<{ target: THREE.Vector3; position: THREE.Vector3; zoom: number } | null>(null)
   const lastFit = useRef(0)
   const lastLayout = useRef<Layout>(undefined)
+  const followed = useRef(false)
   // Project newly toggled HTML labels even when there's no animated path.
   useLayoutEffect(() => { invalidate() })
   useLayoutEffect(() => {
@@ -74,6 +76,28 @@ function CameraRig({ layout, labels, control }: SceneProps) {
       controls.removeEventListener('change', redraw)
     }
   }, [layout, size, controls, camera, control, invalidate])
+  useLayoutEffect(() => {
+    const lot = focus && layout.buildings.get(focus.id)
+    if (!lot) {
+      if (followed.current) control.current?.('reset')
+      followed.current = false
+      return
+    }
+    followed.current = true
+    const target = new THREE.Vector3(...lot.center)
+    target.y = lot.height / 2
+    const position = camera.position.clone().sub(controls.target).add(target)
+    const zoom = THREE.MathUtils.clamp(Math.min(size.width / 10, size.height / (lot.height + 6)),
+      controls.minZoom, controls.maxZoom)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      camera.position.copy(position)
+      controls.target.copy(target)
+      camera.zoom = zoom
+      camera.updateProjectionMatrix()
+      controls.update()
+    } else motion.current = { position, target, zoom }
+    invalidate()
+  }, [focus, layout, camera, size, controls, control, invalidate])
   useEffect(() => () => controls.dispose(), [controls])
 
   const point = useMemo(() => new THREE.Vector3(), [])

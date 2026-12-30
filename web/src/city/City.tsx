@@ -17,6 +17,7 @@ function districtAnchor(d: District): Point {
 
 interface Props {
   layout: Layout
+  focus?: { id: string; method?: string }
   path?: Path
   selected?: CodeClass
   neighbors?: Neighbors
@@ -73,7 +74,8 @@ export function City(props: Props) {
           data-point={roof(b).join(',')}>{numbers.join('·')}</span>
       })}
       {highlighted && <span className="hover-label" data-point={roof(layout.buildings.get(highlighted.id)!).join(',')}>
-        {highlighted.name}{step?.owner === highlighted && '.' + step.method.name + '()'}
+        {highlighted.name}{step?.owner === highlighted ? '.' + step.method.name + '()' :
+          props.focus?.id === highlighted.id && props.focus.method && '.' + props.focus.method + '()'}
       </span>}
     </div>
     {neighbors && <div className="dependency-key floating">

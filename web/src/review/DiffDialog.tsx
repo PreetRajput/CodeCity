@@ -4,6 +4,7 @@ import { githubSource, source, type Graph } from '../graph'
 import type { Change, Delta } from './compare'
 import { lineDiff, type Line } from './diff'
 import { short, type Pair } from './HistoryDialog'
+import type { Reference } from '../assistant/evidence'
 
 function describe<T>(items: Delta<T>[], label: (item: T) => string) {
   return items.map(({ before, after, status }, i) => <span key={i} className={status}>
@@ -21,13 +22,20 @@ function Cell({ graph, line }: { graph: Graph; line?: Line }) {
   </div>
 }
 
-export function DiffDialog({ pair, item, close }: { pair: Pair; item: Change; close(): void }) {
+export function DiffDialog({ pair, item, at, close }: { pair: Pair; item: Change; at?: Reference; close(): void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    dialog.current?.showModal()
+    dialog.current?.querySelector('.cited')?.scrollIntoView({ block: 'center' })
+  }, [])
   const [before, after] = pair
   const result = useMemo(() => lineDiff(before.graph, after.graph, item.before, item.after), [before, after, item])
   const pageSize = 150
-  const [page, setPage] = useState(Math.floor(Math.max(0, result.rows.findIndex(r => !r.same)) / pageSize))
+  const cited = at ? result.rows.findIndex(row => {
+    const line = at.side === 'before' ? row.left : row.right
+    return line?.file === at.file && line.number === at.line
+  }) : -1
+  const [page, setPage] = useState(Math.floor((cited >= 0 ? cited : Math.max(0, result.rows.findIndex(r => !r.same))) / pageSize))
   const start = page * pageSize
   return <dialog className="diff-dialog" ref={dialog} aria-label="Source comparison" onClose={close}>
     <button className="icon" aria-label="Close diff" onClick={close}><X /></button>
@@ -56,7 +64,7 @@ export function DiffDialog({ pair, item, close }: { pair: Pair; item: Change; cl
             (right && right.file !== previous?.right?.file && (item.after?.declarations?.length ?? 0) > 1)
           return <Fragment key={i}>
             {fileChange && <div className="diff-files"><span>{left?.file}</span><span>{right?.file}</span></div>}
-            <div className={same ? 'diff-row' : 'diff-row edited'}>
+            <div className={'diff-row' + (same ? '' : ' edited') + (start + i === cited ? ' cited' : '')}>
               <Cell graph={before.graph} line={left} /><Cell graph={after.graph} line={right} />
             </div>
           </Fragment>

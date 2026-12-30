@@ -10,6 +10,8 @@ import { ImportDialog } from './ImportDialog'
 import { HistoryDialog, type Pair } from './review/HistoryDialog'
 import { Review } from './review/Review'
 import { Overview } from './Overview'
+import { AskButton, Assistant } from './assistant/Assistant'
+import type { Reference } from './assistant/evidence'
 
 function diagnosticCount(graph: Graph) {
   return graph.diagnostics.at(-1) === 'Additional diagnostics omitted.' ? '100+' : graph.diagnostics.length
@@ -52,11 +54,16 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
   const [branch, setBranch] = useState(0)
   const [help, setHelp] = useState(false)
   const [sidebar, setSidebar] = useState(() => window.innerWidth > 850)
+  const [ask, setAsk] = useState(false)
+  const [at, setAt] = useState<Reference>()
+  const [focus, setFocus] = useState<{ id: string; method?: string }>()
   const { paths, truncated, outside } = useMemo(() => trace(graph, active, visible.classes), [graph, active, visible])
   const path = paths[branch]
   const resetJourney = () => { setPlaying(false); setCursor(undefined) }
   const selectClass = (item: CodeClass, focus?: Method) => {
     resetJourney()
+    setAt(undefined)
+    setFocus(undefined)
     if (!visible.classes.has(item.id)) setFilters(allFilters)
     setSelected(item)
     setMethod(focus)
@@ -64,6 +71,8 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
   }
   const changeEndpoint = (endpoint?: Endpoint) => {
     resetJourney()
+    setFocus(undefined)
+    setAt(undefined)
     setActive(endpoint)
     setBranch(0)
     setSelected(undefined)
@@ -79,7 +88,10 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
   }, [cursor, playing, path])
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setSelected(undefined)
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        setSelected(undefined)
+        setFocus(undefined)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -104,6 +116,7 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
       }} />
       <button className={'status' + (graph.diagnostics.length ? ' warning' : '')} onClick={() => setHelp(true)}>
         <i />{graph.diagnostics.length ? diagnosticCount(graph) + ' diagnostics' : 'Analysis complete'}</button>
+      <AskButton open={ask} toggle={() => setAsk(!ask)} />
       <button className="time-button" aria-label="Git Time Machine" title="Git Time Machine"
         onClick={() => { setPlaying(false); setHistory(true) }}><History size={17} /><span>Time Machine</span></button>
       <button className="import-button" aria-label="Import repository" onClick={() => { setPlaying(false); setImporting(true) }}>
@@ -111,24 +124,40 @@ function Workspace({ graph, sample, load }: { graph: Graph; sample: Graph; load:
       <button className="guide" onClick={() => setHelp(true)} aria-label="City guide"><CircleHelp size={17} /><span>Guide</span></button>
     </header>
     <div className="workspace">
-      {sidebar && <Explorer graph={graph} visible={visible} layout={city} active={active} selected={selected}
+      <Assistant context={{ graph, endpoint: active, selected, method }} open={ask} close={() => setAsk(false)}
+        jump={({ owner, method, ref }, read) => {
+          selectClass(owner!, method)
+          setFocus({ id: owner!.id, method: method?.name })
+          if (read) setAt(ref)
+          if (window.innerWidth <= 850) setAsk(false)
+        }} walk={({ endpoint, branch, path }, index) => {
+          setFilters(allFilters)
+          changeEndpoint(endpoint)
+          setBranch(branch)
+          setCursor(index)
+          const step = index === undefined ? undefined : path.steps[index]
+          if (step) setFocus({ id: step.owner.id, method: step.method.name })
+          if (window.innerWidth <= 850) setAsk(false)
+        }} />
+      {sidebar && !ask && <Explorer graph={graph} visible={visible} layout={city} active={active} selected={selected}
         onEndpoint={changeEndpoint} onSelect={selectClass} />}
       <div className="viewport">
-        <button className="toggle icon floating" aria-label="Toggle explorer" aria-pressed={sidebar}
-          title="Toggle explorer" onClick={() => setSidebar(!sidebar)}><PanelLeft /></button>
-        <City layout={city} path={selected ? undefined : path} paused={importing || help || history} cursor={cursor} selected={selected}
+        <button className="toggle icon floating" aria-label="Toggle explorer" aria-pressed={sidebar && !ask}
+          title="Toggle explorer" onClick={() => { setAsk(false); setSidebar(ask || !sidebar) }}><PanelLeft /></button>
+        <City layout={city} focus={focus} path={selected ? undefined : path} paused={importing || help || history} cursor={cursor} selected={selected}
           neighbors={selected && graph.neighbors.get(selected.id)} onSelect={selectClass} />
         {!visible.classes.size && <button className="empty-map floating" onClick={() => setFilters(allFilters)}>No matching classes · Reset filters</button>}
-        {selected && <Inspector key={selected.id + (method?.id ?? '')} graph={graph} item={selected} focus={method}
-          close={() => setSelected(undefined)} onSelect={selectClass} />}
+        {selected && <Inspector key={JSON.stringify([selected.id, method?.id, at])} graph={graph} item={selected} focus={method}
+          openAt={at} close={() => { setSelected(undefined); setFocus(undefined) }} onSelect={selectClass} />}
         <RequestPath key={(active?.methodId ?? '') + branch} endpoint={active} paths={paths}
           branch={branch} truncated={truncated} outside={outside} cursor={cursor} playing={playing}
           play={() => {
+            setFocus(undefined)
             setSelected(undefined)
             if (!playing && (cursor === undefined || cursor === path.steps.length - 1)) setCursor(0)
             setPlaying(!playing)
           }}
-          onBranch={i => { resetJourney(); setSelected(undefined); setBranch(i) }}
+          onBranch={i => { resetJourney(); setSelected(undefined); setBranch(i); setFocus(undefined) }}
           onSelect={selectClass} clear={() => changeEndpoint()} />
       </div>
     </div>

@@ -2,7 +2,7 @@ import { Braces, ChevronRight, ExternalLink, FileCode2, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { githubSource, source, type CodeClass, type Graph, type Link, type Location, type Method } from './graph'
 
-function SourceView({ graph, at }: { graph: Graph; at: Location }) {
+export function SourceView({ graph, at }: { graph: Graph; at: Location }) {
   const ref = useRef<HTMLDivElement>(null)
   const lines = graph.sources?.[at.file]?.split(/\r\n?|\n/) ?? []
   const [start, setStart] = useState(Math.max(0, at.line - 50))
@@ -28,10 +28,11 @@ function SourceView({ graph, at }: { graph: Graph; at: Location }) {
   </>
 }
 
-export function Inspector({ graph, item, focus, close, onSelect }: {
+export function Inspector({ graph, item, focus, openAt, close, onSelect }: {
   graph: Graph; item: CodeClass; focus?: Method; close: () => void; onSelect: (item: CodeClass) => void
+  openAt?: Location
 }) {
-  const [at, setAt] = useState<Location>()
+  const [at, setAt] = useState<Location | undefined>(openAt)
   const location = at ?? focus?.location ?? item.location
   const github = githubSource(graph, location)
   const { incoming, outgoing } = graph.neighbors.get(item.id)!
