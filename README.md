@@ -6,6 +6,8 @@ Explore a public GitHub repository or a local ASP.NET Core sample as a 3D city. 
 
 ## Run locally
 
+For the deployable server, containers, environment configuration, health checks and data handling, see [deployment](docs/deployment.md). For measured repository sizes and timings, see [benchmarks](docs/performance.md).
+
 Install the .NET 10 SDK with the ASP.NET Core runtime, Node.js 22.12+ or 24, npm and Git. Use a WebGL 2 browser for the map. Start in the repository root.
 
 ```sh
@@ -95,7 +97,7 @@ Drag to orbit, right-drag to pan and scroll to zoom. Use **Reset camera** to res
 | [StoreApi](samples/StoreApi) | Static fixture with four namespaces, 17 classes, 34 declared class methods and ten attribute-routed endpoints. |
 | [Analyzer](src/CodeCity.Analyzer) | Parses source, binds calls, records direct type references, identifies MVC routes and emits a deterministic JSON snapshot with evidence and diagnostics. |
 | [Import worker](src/CodeCity.Analyzer/Import) | Reads a public GitHub archive in memory and creates one Roslyn compilation per project. Project-qualified IDs distinguish like-named symbols. |
-| [Vite bridge](web/server/import.ts) | Runs only the fixed CodeCity worker, streams progress and stops it on cancellation or timeout. Available with the local dev and preview servers. A static copy of the frontend cannot import repositories. |
+| [Production server](web/server/production.ts) and [import handler](web/server/import.ts) | Serve the built app and run only the fixed CodeCity worker. Stream progress and stop it on cancellation or timeout. Development uses the same handlers. The static demo cannot import repositories. |
 | [Graph](web/src/graph.ts) | Indexes classes and methods by symbol ID. Starting from an endpoint method, follows calls only, keeps sibling branches separate and stops at cycles. |
 | [Assistant](web/src/assistant) and [provider service](web/server/providers.ts) | Retrieve relevant evidence locally, stream a model's selections and resolve navigation against the current graph. |
 | [Revision review](web/src/review) | Loads commit metadata, caches analyzed snapshots, computes per-revision impact paths and displays class diffs on a shared city plan. |
