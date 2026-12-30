@@ -31,6 +31,15 @@ try {
   execFileSync(process.execPath, ['scripts/fixture.mjs', assets, project], { stdio: 'inherit', windowsHide: true })
   await build({ mode: demo ? 'demo' : 'production', base: './', publicDir: assets,
     build: { outDir: demo ? 'dist-demo' : 'dist', emptyOutDir: true } })
+  if (!demo) {
+    await build({ configFile: false, publicDir: false, build: {
+      ssr: 'server/production.ts', target: 'node22', outDir: 'server-dist', emptyOutDir: true,
+      rollupOptions: { output: { entryFileNames: 'server.mjs' } },
+    } })
+    execFileSync('dotnet', ['publish', '../src/CodeCity.Analyzer', '-c', 'Release', '--no-restore',
+      '--disable-build-servers', '-p:UseAppHost=false', '-o', resolve('server-dist/analyzer')],
+      { stdio: 'inherit', windowsHide: true })
+  }
 } finally {
   if (dirname(realpathSync(root)) === temporary) rmSync(root, { recursive: true, force: true })
 }

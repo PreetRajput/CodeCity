@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "start": "node server-dist/server.mjs",
+    "benchmark": "dotnet build ../src/CodeCity.Analyzer -c Release --disable-build-servers && vitest run scripts/benchmark.test.ts --reporter=verbose",
     "analyze": "dotnet run --project ../src/CodeCity.Analyzer -- ../samples/StoreApi/StoreApi.csproj public/analysis.json && node scripts/fixture.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && node scripts/build.mjs",
@@ -11,6 +13,7 @@
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "test:demo": "playwright test --config playwright.static.config.ts",
+    "test:production": "playwright test --config playwright.production.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

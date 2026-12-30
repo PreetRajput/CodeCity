@@ -1,10 +1,11 @@
 import { maxAnswers, validChoice, type Choice, type Prompt } from './protocol'
 
-async function send(body: object, signal: AbortSignal) {
-  const response = await fetch('/__codecity/ask', { method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+async function send(body: object, signal: AbortSignal, cloud = false) {
+  const response = await fetch('/__codecity/ask', { method: 'POST', signal, headers: { 'Content-Type': 'application/json',
+    ...(cloud ? { 'X-CodeCity-Cloud': 'allow' } : {}) },
     body: JSON.stringify(body) })
   if (!response.body || !response.headers.get('content-type')?.includes('application/x-ndjson'))
-    throw new Error('Use CodeCity’s local dev or preview server for the assistant.')
+    throw new Error('The CodeCity assistant is unavailable. Check the server and retry.')
   return response
 }
 
@@ -16,7 +17,7 @@ export async function status(signal: AbortSignal): Promise<string> {
   return result.name
 }
 
-export async function ask(prompt: Prompt, signal: AbortSignal, accept: (choice: Choice) => void) {
+export async function ask(prompt: Prompt, signal: AbortSignal, accept: (choice: Choice) => void, cloud = false) {
   if (import.meta.env.MODE === 'demo') {
     for (const fact of prompt.facts.slice(0, maxAnswers)) {
       await new Promise(resolve => setTimeout(resolve, 90))
@@ -25,7 +26,7 @@ export async function ask(prompt: Prompt, signal: AbortSignal, accept: (choice: 
     }
     return
   }
-  const response = await send(prompt, signal)
+  const response = await send(prompt, signal, cloud)
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   const used = new Set<string>()
   let buffer = ''

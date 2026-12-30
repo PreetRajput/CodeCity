@@ -1,48 +1,24 @@
-import type { Plugin, Connect } from 'vite'
+import type { Plugin } from 'vite'
 import { validPrompt, type Prompt } from '../src/assistant/protocol'
 import { answer, provider, ProviderError } from './providers'
+import { api, fail, limiter } from './http'
 
-export function limiter(max = 15) {
-  let starts: number[] = []
-  return (now: number) => {
-    starts = starts.filter(t => now - t < 60000)
-    if (starts.length >= max) return false
-    starts.push(now)
-    return true
-  }
-}
+export { limiter }
 
-export function assistant(): Plugin {
-  const available = limiter()
+export function assistantHandler(origin?: URL) {
+  const available = limiter(15)
   let busy = false
-  const handle: Connect.NextHandleFunction = async (req, res) => {
-    res.setHeader('Content-Type', 'application/x-ndjson')
-    res.setHeader('Cache-Control', 'no-store')
-    const fail = (error: string, status = 400) => {
-      if (res.destroyed || res.writableEnded) return
-      if (!res.headersSent) res.statusCode = status
-      res.end(JSON.stringify({ error }) + '\n')
+  return api(48000, 60, async (data, res, req) => {
+    if (data && typeof data === 'object' && 'action' in data && data.action === 'status') {
+      try { res.end(JSON.stringify({ name: provider().name }) + '\n') }
+      catch { fail(res, 'Check the server AI provider, URL, model and credentials.', 503) }
+      return
     }
-    if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host ?? '') || req.method !== 'POST' ||
-        req.headers.origin !== 'http://' + req.headers.host || req.headers['content-type'] !== 'application/json')
-      return fail('Use the local CodeCity page on 127.0.0.1.', 403)
-    let prompt: Prompt
-    try {
-      const chunks: Buffer[] = []
-      let size = 0
-      for await (const chunk of req) {
-        if ((size += chunk.length) > 48000) return fail('The context is too large.', 413)
-        chunks.push(chunk)
-      }
-      const body = JSON.parse(Buffer.concat(chunks).toString())
-      if (body?.action === 'status') {
-        res.end(JSON.stringify({ name: provider().name }) + '\n')
-        return
-      }
-      prompt = body
-      if (!validPrompt(prompt)) return fail('Narrow your question to a smaller part of the code.')
-    } catch (e) { return fail(e instanceof ProviderError ? e.message : 'Invalid assistant request.') }
-    if (busy || !available(Date.now())) return fail('Assistant busy or rate limited. Try again in a minute.', 429)
+    const prompt = data as Prompt
+    if (!validPrompt(prompt)) return fail(res, 'Narrow your question to a smaller part of the code.')
+    if (process.env.CODECITY_AI_PROVIDER === 'cloud' && req.headers['x-codecity-cloud'] !== 'allow')
+      return fail(res, 'Reopen Ask and allow cloud sharing before sending this question.', 403)
+    if (busy || !available(Date.now())) return fail(res, 'Assistant busy or rate limited. Try again in a minute.', 429)
     busy = true
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 60000)
@@ -54,13 +30,17 @@ export function assistant(): Plugin {
       }
       if (!res.destroyed) res.end('{"done":true}\n')
     } catch (e) {
-      fail(controller.signal.aborted ? 'The model timed out. Try a smaller question.' :
+      fail(res, controller.signal.aborted ? 'The model timed out. Try a smaller question.' :
         e instanceof ProviderError ? e.message : 'Could not reach the model. Check the server and retry.', 502)
     } finally {
       clearTimeout(timer)
       busy = false
     }
-  }
+  }, origin)
+}
+
+export function assistant(): Plugin {
+  const handle = assistantHandler()
   return {
     name: 'codecity-read-only-assistant',
     configureServer(server) { server.middlewares.use('/__codecity/ask', handle) },

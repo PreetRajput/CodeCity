@@ -79,6 +79,8 @@ export function Assistant({ context, open, close, jump, walk }: Props) {
   const [turns, setTurns] = useState<Turn[]>(() => chats.get(graph)?.get(scope) ?? [])
   const [input, setInput] = useState('')
   const [provider, setProvider] = useState('')
+  const [cloud, setCloud] = useState(false)
+  const enabled = !!provider && (provider !== 'cloud' || cloud)
   const [message, setMessage] = useState('')
   const [file, setFile] = useState<Jump>()
   const [busy, setBusy] = useState(false)
@@ -87,6 +89,8 @@ export function Assistant({ context, open, close, jump, walk }: Props) {
   const next = suggestions(context)
   useEffect(() => {
     if (!open) return
+    setProvider('')
+    setCloud(false)
     const task = new AbortController()
     setMessage('')
     status(task.signal).then(setProvider).catch(e => { if (!task.signal.aborted) setMessage(e.message) })
@@ -102,7 +106,7 @@ export function Assistant({ context, open, close, jump, walk }: Props) {
 
   async function submit(question: string) {
     question = question.trim()
-    if (!question || controller.current || !provider) return
+    if (!question || controller.current || !enabled) return
     const task = new AbortController()
     controller.current = task
     setInput('')
@@ -121,7 +125,7 @@ export function Assistant({ context, open, close, jump, walk }: Props) {
         const item = evidence.find(e => e.fact.id === choice.id)!
         cards.push({ ...item, show: choice.show })
         update()
-      })
+      }, provider === 'cloud' && cloud)
     } catch (e) {
       update(task.signal.aborted ? 'Stopped.' : e instanceof Error ? e.message : 'Request failed. Please retry.')
     } finally {
@@ -142,13 +146,16 @@ export function Assistant({ context, open, close, jump, walk }: Props) {
     <div className="ai-scope"><span title={scope}>{graph.project} · {revisions?.split(' → ').map(sha => sha.slice(0, 7)).join(' → ') ??
       graph.repository?.commit.slice(0, 7) ?? 'local'}</span>
       <b>{provider === 'mock' ? 'Demo' : provider || 'Connecting'}</b></div>
-    {provider === 'cloud' && <p className="ai-note">Questions, recent context and selected source excerpts go to the configured cloud model.</p>}
+    {provider === 'cloud' && <label className="ai-note">
+      <input type="checkbox" checked={cloud} onChange={e => setCloud(e.target.checked)} disabled={busy} />
+      Allow this chat to send questions, recent turns, file references and selected source excerpts to the configured cloud provider.
+    </label>}
     <div className="conversation" ref={scroll} role="log" aria-label="Conversation">
       {!turns.length && <div className="welcome">
         <h3>{revisions ? 'Review the changes' : 'Explore this snapshot'}</h3>
         <p>{revisions ? 'Compare the source and follow potential impact to API routes.' :
           'Ask about a method, an API route, or how classes fit together.'}</p>
-        {next.map(s => <button key={s} disabled={!provider} onClick={() => submit(s)}>{s}<ArrowDownRight size={15} /></button>)}
+        {next.map(s => <button key={s} disabled={!enabled} onClick={() => submit(s)}>{s}<ArrowDownRight size={15} /></button>)}
       </div>}
       {turns.map((t, i) => <article key={i + ':' + t.question}>
         <div className="question">{t.question}</div>
@@ -176,7 +183,7 @@ export function Assistant({ context, open, close, jump, walk }: Props) {
         }} />
         {busy ? <button type="button" className="icon" aria-label="Stop response" onClick={() => controller.current?.abort()}>
           <Square size={14} /></button> :
-          <button className="icon" disabled={!provider || !input.trim()} aria-label="Send question"><ArrowUp /></button>}
+          <button className="icon" disabled={!enabled || !input.trim()} aria-label="Send question"><ArrowUp /></button>}
       </label>
       <small>Read-only · Static evidence, runtime behavior may differ.</small>
     </form>
