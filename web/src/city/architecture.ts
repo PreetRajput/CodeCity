@@ -8,6 +8,7 @@ class Blocks {
   private colors: number[] = []
   private indices: number[] = []
   private cube = new THREE.BoxGeometry()
+  get offset() { return this.positions.length / 3 }
 
   box(x: number, y: number, z: number, w: number, h: number, d: number,
       shade: THREE.ColorRepresentation, lit = false) {
@@ -137,10 +138,16 @@ function compactTower(blocks: Blocks, { center: [x, , z], width: w, height: h, v
 
 export function buildCity(layout: Layout) {
   const blocks = new Blocks()
+  const ranges = new Map<string, [number, number]>()
   const compact = layout.buildings.size > 60
+  const draw = compact ? compactTower : tower
   for (const district of layout.districts) {
     terrain(blocks, district, compact || district.width < 5)
-    for (const building of district.buildings) (compact ? compactTower : tower)(blocks, building)
+    for (const building of district.buildings) {
+      const start = blocks.offset
+      draw(blocks, building)
+      ranges.set(building.owner.id, [start, blocks.offset])
+    }
   }
-  return blocks.geometry()
+  return { geometry: blocks.geometry(), ranges }
 }

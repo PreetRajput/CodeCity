@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('imports pinned public eShopOnWeb source, filters projects and links to the same commit', async ({ page }) => {
   test.skip(!process.env.CODECITY_LIVE, 'Opt in to public GitHub API access with CODECITY_LIVE=1')
-  test.setTimeout(190000)
+  test.setTimeout(330000)
   const sha = '4da8212117e87d808d4bbc7da6286fd2147ce606'
   await page.goto('/')
   await page.getByRole('button', { name: 'Import repository' }).click()
@@ -36,6 +36,18 @@ test('imports pinned public eShopOnWeb source, filters projects and links to the
   await expect(inspector.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href',
     'https://github.com/dotnet-architecture/eShopOnWeb/blob/' + sha + '/src/Web/Controllers/ManageController.cs#L' + number)
   if (process.env.CODECITY_SCREENSHOT) await page.screenshot({ path: '../docs/source.png' })
+  await page.getByRole('button', { name: 'Git Time Machine' }).click()
+  await expect(dialog.locator('.commit-row').first()).toContainText(sha.slice(0, 7), { timeout: 30000 })
+  await expect(dialog.getByLabel('After SHA')).toHaveValue(sha)
+  const previous = await dialog.getByLabel('Before SHA').inputValue()
+  expect(previous).toMatch(/^[a-f0-9]{40}$/)
+  expect(previous).not.toBe(sha)
+  await dialog.getByRole('button', { name: 'Compare revisions' }).click()
+  await expect(dialog.getByRole('alert').or(page.getByLabel('Review dashboard'))).toBeVisible({ timeout: 125000 })
+  await expect(page.getByLabel('Choose revisions')).toContainText(previous.slice(0, 7))
+  await expect(page.locator('.district').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Exit review' }).click()
+  await expect(page.getByLabel('Class details').getByRole('heading', { name: 'ManageController' })).toBeVisible()
   await page.getByRole('button', { name: 'Import repository' }).click()
   await page.getByRole('button', { name: 'Open sample' }).click()
   await expect(page.locator('[data-building="OrdersController"]')).toBeVisible()
