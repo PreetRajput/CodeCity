@@ -21,7 +21,11 @@ export interface Layout {
   districts: District[]
   buildings: Map<string, Building>
   span: number
+  plan?: Layout
 }
+
+export const heightFor = (owner: CodeClass, variant: number) =>
+  1.25 + Math.min(7, owner.methods.length) * 0.82 + variant * 0.16
 
 export const shortName = (name: string) => name.split('.').pop() || '(global)'
 const palette = ['#56adff', '#ad8aff', '#37e3bd', '#ffae64', '#f790ca', '#99dd79']
@@ -75,7 +79,7 @@ export function layout(graph: Pick<Graph, 'classes'>): Layout {
       const [dx, dz] = members.length <= 5 ? lots[j].map(n => members.length === 1 ? 0 : n * width * spacing)
         : [(j % side - (side - 1) / 2) * 2.35, (Math.floor(j / side) - (side - 1) / 2) * 2.35]
       const variant = (i * 3 + j) % 5
-      const height = 1.25 + Math.min(7, owner.methods.length) * 0.82 + variant * 0.16
+      const height = heightFor(owner, variant)
       return {
         owner, color, variant, center: [x + dx, 0, z + dz],
         width: members.length > 5 ? 1.68 : members.length === 5 ? 1.83 : 2.19 + (variant % 3) * 0.09, height,

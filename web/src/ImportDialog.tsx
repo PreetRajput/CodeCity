@@ -1,32 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Github, GitBranch, GitCommitHorizontal, LoaderCircle, X } from 'lucide-react'
-import { indexGraph, type Analysis, type Graph } from './graph'
+import type { Graph } from './graph'
+import { analyze, request } from './review/revisions'
 
 type Branch = { name: string; sha: string }
 type Choices = { branches: Branch[]; more: boolean; defaultBranch: string }
-
-async function request<T>(body: object, signal: AbortSignal, progress: (label: string) => void): Promise<T> {
-  const response = await fetch('/__codecity/import', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
-  })
-  if (!response.body || !response.headers.get('Content-Type')?.includes('application/x-ndjson'))
-    throw new Error('Start CodeCity with npm run dev or npm run preview to enable repository imports.')
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ''
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) throw new Error('The analyzer stopped before finishing. Try a smaller repository.')
-    buffer += value
-    let end
-    while ((end = buffer.indexOf('\n')) >= 0) {
-      const event = JSON.parse(buffer.slice(0, end))
-      buffer = buffer.slice(end + 1)
-      if (event.error) throw new Error(event.error)
-      if (event.progress) progress(event.progress)
-      if (event.result) return event.result
-    }
-  }
-}
 
 export function ImportDialog({ close, onLoad, current, sample }: {
   close: () => void; onLoad: (graph: Graph) => void; current: Graph; sample: Graph
@@ -59,9 +37,9 @@ export function ImportDialog({ close, onLoad, current, sample }: {
         setChoices({ ...data, branches: [...(choices?.branches ?? []), ...data.branches] })
         setPage(nextPage ?? 1)
       } else {
-        const data = await request<Analysis>({ action: 'analyze', url, branch, commit: commit.trim() },
+        const snapshot = await analyze(url, branch, { sha: commit.trim().toLowerCase(), message: '', author: '', date: '' },
           controller.signal, setProgress)
-        onLoad(indexGraph(data))
+        onLoad(snapshot.graph)
       }
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Import failed. Please try again.')
