@@ -1,0 +1,71 @@
+name: CodeCity validation
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      CODECITY_AI_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: dotnet test CodeCity.slnx
+      - name: Install web tools and check dependencies
+        working-directory: web
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npx playwright install --with-deps chromium
+      - name: Check analysis and application
+        working-directory: web
+        run: |
+          npm run analyze
+          npm test
+          npm run test:e2e
+      - name: Verify both deployments
+        working-directory: web
+        run: |
+          npm run build
+          npm run test:production
+          npm run build:demo
+          npm run test:demo
+      - name: Run isolated images
+        run: |
+          docker compose --profile demo config --quiet
+          docker compose --profile demo up --build -d --wait --wait-timeout 120
+          curl -fsS http://127.0.0.1:8080/readyz
+          curl -fsS http://127.0.0.1:8080/analysis.json > /dev/null
+          curl -fsS http://127.0.0.1:8081/fixture/history.json > /dev/null
+          curl -fsS http://127.0.0.1:8080/__codecity/import \
+            -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' \
+            --data '{"action":"pull","url":"https://example.invalid"}' | grep -F 'public URL'
+      - if: always()
+        run: docker compose --profile demo down
+      - name: Retain the verified static site
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: storeapi-demo
+          path: web/dist-demo/
+          if-no-files-found: error
+          retention-days: 7

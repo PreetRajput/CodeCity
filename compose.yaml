@@ -1,0 +1,41 @@
+services:
+  codecity:
+    build:
+      context: .
+      target: full
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      CODECITY_ORIGIN: ${CODECITY_ORIGIN:-http://127.0.0.1:8080}
+      CODECITY_WORKERS: ${CODECITY_WORKERS:-1}
+      CODECITY_IMPORTS_PER_MINUTE: ${CODECITY_IMPORTS_PER_MINUTE:-30}
+      CODECITY_AI_PROVIDER: ${CODECITY_AI_PROVIDER:-mock}
+      CODECITY_AI_MODEL:
+      CODECITY_AI_URL:
+      CODECITY_AI_KEY:
+      CODECITY_AI_STREAM:
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    pids_limit: 128
+    cpus: 2
+    stop_grace_period: 15s
+  demo:
+    profiles: [demo]
+    build:
+      context: .
+      target: demo
+    ports:
+      - "127.0.0.1:8081:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    cpus: 1
